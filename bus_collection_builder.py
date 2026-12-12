@@ -1,5 +1,6 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from itertools import combinations
 from math import atan2, cos, degrees, radians
@@ -30,6 +31,14 @@ _WRONG_DIRECTION = 1e9
 # they go together, so the pair is kept, but any platform the buses do serve comes first
 _WRONG_DIRECTION_IN_STOP_AREA = 1e6
 
+# What a stop position standing directly on a way the route uses is worth, taken off the
+# distance to it. More than any distance between the stops of one place, so of the stop
+# positions a platform could go with, the one the route drives over comes first and
+# distance only decides between those that are alike in that: a platform between two
+# carriageways goes with the stop position on the carriageway the route uses, not the
+# nearer one on the other.
+_ON_ROUTE_BONUS = 1000  # meters
+
 # how far off square to the road a platform can be and still be clearly on one side of
 # it; one further ahead or behind the stop position than that says nothing either way
 _SIDE_ANGLE = 60  # degrees
@@ -44,6 +53,8 @@ class _Hints:
     # the stop areas each stop is in, by "type/id"
     areas: Mapping[str, frozenset[int]]
     driving_side: DrivingSide | None
+    # the nodes of the ways the route uses
+    route_node_ids: AbstractSet[int] = frozenset()
 
 
 def _stop_areas_of(stop_areas: Iterable[StopArea]) -> dict[str, frozenset[int]]:
@@ -184,6 +195,11 @@ def _serves(platform: FetchRelationBusStop, stop: FetchRelationBusStop, hints: _
     return bearing is None or angle_between(heading, bearing) <= OPPOSITE_HEADING_ANGLE
 
 
+def _is_on_route(stop: FetchRelationBusStop, hints: _Hints) -> bool:
+    """Whether a stop position is a node of a way the route uses."""
+    return stop.type == 'node' and int(stop.id.split('_')[0]) in hints.route_node_ids
+
+
 def _pairing_costs(
     platforms: Sequence[FetchRelationBusStop],
     stops: Sequence[FetchRelationBusStop],
@@ -208,7 +224,7 @@ def _pairing_costs(
             distance = haversine_distance(platform.latLng, stop.latLng)
 
             if _serves(platform, stop, hints):
-                costs[i, j] = distance
+                costs[i, j] = distance - (_ON_ROUTE_BONUS if _is_on_route(stop, hints) else 0)
             elif platform_areas & hints.areas.get(stop.nice_id, frozenset()):
                 costs[i, j] = _WRONG_DIRECTION_IN_STOP_AREA + distance
             else:
@@ -223,6 +239,7 @@ def build_bus_stop_collections(
     headings: Mapping[ElementId, float] | None = None,
     stop_areas: Iterable[StopArea] = (),
     driving_side: DrivingSide | None = None,
+    route_node_ids: AbstractSet[int] = frozenset(),
 ) -> list[FetchRelationBusStopCollection]:
     # 1. group by area
     # 2. group by name in area
@@ -231,7 +248,7 @@ def build_bus_stop_collections(
     if not bus_stops:
         return []
 
-    hints = _Hints(headings or {}, _stop_areas_of(stop_areas), driving_side)
+    hints = _Hints(headings or {}, _stop_areas_of(stop_areas), driving_side, route_node_ids)
     search_latLng = BUS_COLLECTION_SEARCH_AREA / 111_111
     search_latLng_rad = radians(search_latLng)
 

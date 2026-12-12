@@ -19,10 +19,12 @@ def _position(id, name='Durham Street', **kwargs):
     return _stop(id, {'name': name, 'public_transport': 'stop_position', 'bus': 'yes'}, **kwargs)
 
 
-def _pairs(bus_stops, headings=None, stop_areas=(), driving_side=None):
+def _pairs(bus_stops, headings=None, stop_areas=(), driving_side=None, route_node_ids=None):
     return [
         (c.platform.id if c.platform else None, c.stop.id if c.stop else None)
-        for c in build_bus_stop_collections(bus_stops, headings, stop_areas, driving_side)
+        for c in build_bus_stop_collections(
+            bus_stops, headings, stop_areas, driving_side, route_node_ids or frozenset()
+        )
     ]
 
 
@@ -362,3 +364,34 @@ def test_a_named_stop_position_keeps_its_name():
     stops = name_unnamed_stop_positions([_platform(1, 'Farrar Road'), _position(2, 'Something Else')])
 
     assert stops[1].placeName == 'Something Else'
+
+
+# a platform between two stop positions, one 5.6 m away and the other 6.0 m
+def _between():
+    return [_platform(1), _position(2, lat=LAT + 0.00005), _position(3, lat=LAT - 0.000054)]
+
+
+def test_the_nearer_of_two_stop_positions_is_paired_when_the_route_uses_neither():
+    assert sorted(_pairs(_between()), key=str) == [('1', '2'), (None, '3')]
+
+
+def test_a_stop_position_on_the_route_wins_when_two_are_about_as_near():
+    pairs = _pairs(_between(), route_node_ids={3})
+
+    assert sorted(pairs, key=str) == [('1', '3'), (None, '2')]
+
+
+def test_a_stop_position_on_the_route_wins_even_when_the_other_is_nearer():
+    """A platform between two carriageways goes with the one the route uses."""
+    stops = [_platform(1), _position(2, lat=LAT + 0.00005), _position(3, lat=LAT - 0.00015)]
+
+    assert sorted(_pairs(stops, route_node_ids={3}), key=str) == [('1', '3'), (None, '2')]
+
+
+def test_being_on_the_route_does_not_pair_a_stop_position_the_platform_is_not_beside():
+    """The side of the road is still told first; the route only chooses among those that serve it."""
+    stops = [_platform(1, lon=-1.7791), _position(2)]
+
+    pairs = _pairs(stops, {'2': 0.0}, driving_side='left', route_node_ids={2})
+
+    assert sorted(pairs, key=str) == [('1', None), (None, '2')]

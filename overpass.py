@@ -1130,8 +1130,10 @@ class Overpass:
             unsplit_road_elements,
             {n_id: (node['lat'], node['lon']) for n_id, node in nodes_map.items()},
         )
+        # a stop position on a way the route uses wins over one equally near that it passes by
+        route_node_ids = {node_id for way in ways.values() if way.member for node_id in way.nodes}
         bus_stop_collections = build_bus_stop_collections(
-            stops, headings, parse_stop_areas(stop_area_relations), driving_side
+            stops, headings, parse_stop_areas(stop_area_relations), driving_side, route_node_ids
         )
         bus_stop_collections = tuple(c for c in bus_stop_collections if bbc.contains(c.best.latLng))
 
