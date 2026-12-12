@@ -125,6 +125,12 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
+/* hovering a platform or its stop picks the pair out */
+.bus-stop-icon.bus-stop-highlight > div {
+  outline: 3px solid #ffc107;
+  outline-offset: 2px;
+}
+
 /* a NaPTAN stop that OSM does not have yet */
 .naptan-stop-icon {
   filter: grayscale(1) contrast(.8);

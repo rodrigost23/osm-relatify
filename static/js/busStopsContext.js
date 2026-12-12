@@ -51,6 +51,13 @@ const EDIT_ICON = `
         <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>
     </svg>`
 
+const PAIR_ICON = `
+    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/>
+        <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>
+    </svg>`
+
 const LIST_ICON = `
     <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -69,7 +76,9 @@ const LIST_ICON = `
 // deciding between NaPTAN and the stop where they disagree. The last also carries
 // `undecided`, which marks the button as still needing an answer.
 // `onViewTags`, when given, opens the stop's full tag list, and `editStop` the form for
-// changing the few fields that are the mapper's to change.
+// changing the few fields that are the mapper's to change. `pairing`, when given, is a
+// list of { label, onClick } for a stop position on its own: pairing it with a platform.
+// A platform is paired from its `stopPosition` menu instead.
 export function showContextMenu(
     e,
     stop,
@@ -80,8 +89,19 @@ export function showContextMenu(
     stopArea = null,
     editStop = null,
     platformTags = null,
+    pairing = [],
 ) {
     clearBusStopsPopup()
+
+    const pairingButtons = pairing
+        .map(
+            (action, index) =>
+                `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" data-pair="${index}">
+                    ${PAIR_ICON}
+                    <div>${action.label}</div>
+                </button>`,
+        )
+        .join("")
 
     const platformTagsButton = platformTags
         ? `<button class="btn btn-sm ${platformTags.added ? "btn-info" : "btn-light"}
@@ -142,6 +162,7 @@ export function showContextMenu(
                 ${naptanTagsButton}
                 ${platformTagsButton}
                 ${stopPositionButton}
+                ${pairingButtons}
                 ${stopAreaButton}
                 ${editButton}
                 ${viewTagsButton}
@@ -167,6 +188,14 @@ export function showContextMenu(
         popup.getElement().querySelector("#bs-naptan-differs").onclick = naptanDifferences.onClick
 
     if (stopPosition) popup.getElement().querySelector("#bs-stop-position").onclick = stopPosition.onClick
+
+    popup.getElement().querySelectorAll("[data-pair]").forEach((button) => {
+        button.onclick = () => {
+            const action = pairing[Number(button.dataset.pair)]
+            popup.close()
+            action.onClick()
+        }
+    })
 
     if (stopArea) popup.getElement().querySelector("#bs-stop-area").onclick = stopArea.onClick
 
@@ -597,31 +626,61 @@ export function renderTagSections(sections) {
     return content
 }
 
-// Offers the stop position for a stop already in OSM, to add it or take it back out.
-export function showStopPositionForm(latlng, { tags, added, distance, onAdd, onRemove }) {
+// The stop position of a platform: add a new one on the road or take it back, or say which
+// stop it is paired with and change that.
+//   `added`: a new stop position is queued, which belongs to the platform until taken back,
+//     so nothing else is offered then.
+//   `onAdd`, with `distance` and `tags`: a new one can be placed; absent when it cannot.
+//   `paired`, as { name, id }: the stop OSM already has for the platform, if any.
+//   `onPair` starts picking a stop on the map; `onUnpair` lets go of the one paired.
+export function showStopPositionForm(
+    latlng,
+    { tags = null, added = false, distance = null, onAdd = null, onRemove = null, paired = null, onPair = null, onUnpair = null },
+) {
     clearBusStopsPopup()
 
     const content = document.createElement("div")
     content.className = "new-stop-form"
-    content.innerHTML = `
-        <div class="new-stop-title">${added ? "Stop position to add" : "Add a stop position"}</div>
-        <div class="new-stop-naptan"></div>
-        <button type="button"
-                class="btn btn-sm w-100 stop-position-action ${added ? "btn-outline-danger" : "btn-primary"}">
-            ${added ? "Don't add it" : "Add stop position"}
-        </button>`
 
-    content.querySelector(".new-stop-naptan").textContent = added
-        ? "A new node on the road, created with the route and added to the relation."
-        : `A new node goes on the route ${Math.round(distance)} m away, where the bus halts, ` +
-          "and joins the relation. Check the route runs the way the bus does here."
+    const title = document.createElement("div")
+    title.className = "new-stop-title"
+    title.textContent = added ? "Stop position to add" : paired ? "Stop position" : "Add a stop position"
+    content.append(title)
 
-    content.querySelector(".new-stop-title").after(renderTagSections([{ label: "New node on the road", tags: tags }]))
+    const note = document.createElement("div")
+    note.className = "new-stop-naptan"
+    // set through the DOM, so a name from OSM is never parsed as HTML
+    if (added) note.textContent = "A new node on the road, created with the route and added to the relation."
+    else if (paired)
+        note.textContent = `Paired with ${paired.name ? `“${paired.name}” ` : ""}(${paired.id}).`
+    else if (onAdd)
+        note.textContent =
+            `A new node goes on the route ${Math.round(distance)} m away, where the bus halts, ` +
+            "and joins the relation. Check the route runs the way the bus does here."
+    else note.textContent = "This platform has no stop position."
+    content.append(note)
 
-    content.querySelector(".stop-position-action").onclick = () => {
-        popup.close()
-        if (added) onRemove()
-        else onAdd()
+    if (added) content.append(renderTagSections([{ label: "New node on the road", tags: tags }]))
+
+    // each action closes the popup first, as the others do
+    const addButton = (label, className, onClick) => {
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = `btn btn-sm w-100 mb-1 ${className}`
+        button.textContent = label
+        button.onclick = () => {
+            popup.close()
+            onClick()
+        }
+        content.append(button)
+    }
+
+    if (added) {
+        addButton("Don't add it", "btn-outline-danger", onRemove)
+    } else {
+        if (onAdd && !paired) addButton("Add stop position", "btn-primary", onAdd)
+        if (onPair) addButton(paired ? "Pair with a different stop" : "Pair with an existing stop", "btn-outline-primary", onPair)
+        if (paired && onUnpair) addButton("Unpair", "btn-outline-danger", onUnpair)
     }
 
     popup = L.popup(latlng, {

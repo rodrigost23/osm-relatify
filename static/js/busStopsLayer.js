@@ -72,7 +72,7 @@ import {
 } from "./stopPositions.js"
 import { effectiveName, placeKey } from "./stopNames.js"
 import { relationTags } from "./relationTagEditor.js"
-import { escapeHtml, getBusCollectionName, haversine_distance } from "./utils.js"
+import { createElementFromHTML, escapeHtml, getBusCollectionName, haversine_distance } from "./utils.js"
 import { waysData, waysRBush } from "./waysLayer.js"
 import { requestCalcBusRoute, routeData } from "./waysRoute.js"
 
@@ -157,6 +157,7 @@ export function processBusStopData(fetchData) {
         refreshDerivedNames()
     } else {
         busStopData = null
+        setPendingPair(null)
         naptanStops = []
         naptanTagSuggestions = new Map()
         naptanMatched = new Map()
@@ -262,6 +263,134 @@ export function updateBusStopsVisibility() {
         drawn.parent.removeLayer(drawn.group)
         drawnStops.delete(key)
     }
+}
+
+// Pairing a platform with a stop by hand, for where the automatic pairing got it wrong.
+// "Pair with…" in the context menu waits for a click on a marker of the other kind; the
+// panel on the map says so, like the one for selecting an area to download.
+
+// the lone platform or stop waiting for a partner: { collection, role }
+let pendingPair = null
+
+class PairPanel extends L.Control {
+    onAdd = () => {
+        const div = createElementFromHTML(`
+            <div id="pair-panel" class="leaflet-bar leaflet-control area-select-panel d-none">
+                <p class="mb-2 pair-panel-text"></p>
+                <button type="button" class="btn btn-sm btn-outline-secondary pair-panel-cancel">Cancel</button>
+            </div>`)
+
+        L.DomEvent.disableClickPropagation(div)
+        div.querySelector(".pair-panel-cancel").onclick = () => setPendingPair(null)
+
+        return div
+    }
+}
+
+new PairPanel({ position: "bottomright" }).addTo(map)
+
+function setPendingPair(pending) {
+    pendingPair = pending
+
+    const panel = document.getElementById("pair-panel")
+    panel.classList.toggle("d-none", !pending)
+
+    if (!pending) return
+
+    const wanted = pending.role === "platform" ? "stop" : "platform"
+    const name = getBusCollectionName(pending.collection)
+    panel.querySelector(".pair-panel-text").textContent = `Click a ${wanted} on the map to pair it with ${name}. Escape cancels.`
+}
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pendingPair) setPendingPair(null)
+})
+
+// What a stop position on its own can do: be paired with a platform. A platform is paired
+// from its own "Stop position" menu instead; see stopPositionAction. A stop position still
+// to be created belongs to its platform until the mapper takes it back, so it is left alone.
+function pairingActions(collection) {
+    const { platform, stop } = collection
+
+    if (platform || !stop || isNewStop(stop)) return []
+
+    return [{ label: "Pair with <b>platform</b>", onClick: () => setPendingPair({ collection: collection, role: "stop" }) }]
+}
+
+// A click while a platform or stop is waiting for its partner picks that partner, when it
+// is the kind wanted; any other click does nothing, so the choice can still be made.
+function onMarkerClick(i, stop, role) {
+    if (!pendingPair) {
+        setMemberState(i, !stop.member)
+        return
+    }
+
+    const { collection: source, role: sourceRole } = pendingPair
+    if (role === sourceRole) return
+
+    const target = busStopData[i]
+    setPendingPair(null)
+
+    // a download since may have replaced the one that was waiting
+    if (!busStopData.includes(source) || target === source) return
+
+    if (sourceRole === "platform") joinStop(source, target)
+    else joinStop(target, source)
+}
+
+// the stop a platform is paired with, picked by clicking its circle
+function onStopCircleClick(collection) {
+    if (!pendingPair || pendingPair.role !== "platform") return
+
+    const source = pendingPair.collection
+    setPendingPair(null)
+
+    if (!busStopData.includes(source) || !busStopData.includes(collection) || collection === source) return
+
+    joinStop(source, collection)
+}
+
+// Pairs the platform of one entry with the stop of another, whatever either was paired
+// with before: those are left on their own.
+function joinStop(platformEntry, stopEntry) {
+    const platform = platformEntry.platform
+    const stop = stopEntry.stop
+    if (!platform || !stop || platformEntry === stopEntry) return
+    if (isNewStop(platform) || isNewStop(stop) || (platformEntry.stop && isNewStop(platformEntry.stop))) return
+
+    // the platform's own stop, if it had one, goes back on its own
+    if (platformEntry.stop) {
+        platformEntry.stop.member = false
+        busStopData.push({ platform: null, stop: platformEntry.stop, groupId: platformEntry.groupId })
+    }
+
+    // the stop leaves where it was: its platform stays, or it was on its own and is used up
+    if (stopEntry.platform) stopEntry.stop = null
+    else busStopData.splice(busStopData.indexOf(stopEntry), 1)
+
+    platformEntry.stop = stop
+    // the platform decides whether the route calls here; the two never disagree
+    stop.member = platform.member
+
+    onPairingChanged()
+}
+
+function unpairCollection(collection) {
+    const stop = collection.stop
+
+    collection.stop = null
+    // on its own again, so it is in the route only if the mapper puts it there
+    stop.member = false
+    busStopData.push({ platform: null, stop: stop, groupId: collection.groupId })
+
+    onPairingChanged()
+}
+
+// which stops share a place, and so a stop area, depends on who is paired with whom
+function onPairingChanged() {
+    reconcileGroups()
+    refreshDerivedNames()
+    onBusStopDataChanged()
 }
 
 const setMemberState = (i, member) => {
@@ -370,7 +499,7 @@ function addBusStopToLayer(i, stop, name, role) {
             offset: [0, -10],
         })
 
-        marker.on("click", () => setMemberState(i, !stop.member))
+        marker.on("click", () => onMarkerClick(i, stop, role))
         marker.on("contextmenu", (e) => {
             // looked up again, as the marker outlives changes that do not alter how it looks
             const suggestion = naptanTagSuggestions.get(stopKey(stop))
@@ -384,33 +513,46 @@ function addBusStopToLayer(i, stop, name, role) {
                 stopAreaAction(e, busStopData[i]),
                 editStopAction(e, busStopData[i]),
                 role === "platform" ? platformTagsAction(e, stop) : null,
+                // a platform is paired from its "Stop position" menu
+                role === "platform" ? [] : pairingActions(busStopData[i]),
             )
         })
 
-        if (newStopPosition) addStopPositionToLayer(stop.latLng, newStopPosition, group)
-        if (pairedStop) addExistingStopToLayer(stop.latLng, pairedStop, name, group)
+        if (newStopPosition) linkPairHighlight(marker, addStopPositionToLayer(stop.latLng, newStopPosition, group))
+
+        if (pairedStop) {
+            const drawn = addExistingStopToLayer(stop.latLng, pairedStop, name, group)
+            const collection = busStopData[i]
+
+            drawn.circle.on("click", () => onStopCircleClick(collection))
+            linkPairHighlight(marker, drawn)
+        }
     })
 }
 
-// Offers a stop position on the road for a stop already in OSM that has none, or takes
-// back one that has not been uploaded yet.
+// Everything about the stop position of a platform: putting a new one on the road, or
+// taking back one that has not been uploaded yet, and pairing the platform with the stop
+// OSM already has for it, or letting it go.
 function stopPositionAction(e, collection) {
     const platform = collection.platform
-    if (!platform || !canAddStops()) return null
-
-    // the node joins the relation along with the stop, so a stop the route does not call
-    // at would leave it on the road as a member of nothing
-    if (!platform.member) return null
+    if (!platform) return null
 
     const added = hasStopPosition(platform)
 
-    // one it already has, from OSM, is nothing for us to add to
-    if (!added && collection.stop) return null
+    // a new stop position belongs to its platform until the mapper takes it back
+    const existing = collection.stop && !isNewStop(collection.stop) ? collection.stop : null
 
-    const placement = added ? null : planStopPosition(platform.latLng, waysData)
-    if (!added && !placement) return null
+    // The node joins the relation along with the stop, so a stop the route does not call
+    // at would leave it on the road as a member of nothing. One OSM already has is nothing
+    // for us to add to.
+    const placement =
+        added || existing || !canAddStops() || !platform.member ? null : planStopPosition(platform.latLng, waysData)
 
     const direction = placement && travelDirectionOn(placement.segmentId)
+
+    // a platform still to be created is not paired by hand, so there may be nothing to offer
+    const pairable = !isNewStop(platform) && !added
+    if (!pairable && !placement && !added) return null
 
     return {
         label: added ? "Stop <b>position</b> ✓" : "Stop <b>position</b>",
@@ -418,17 +560,22 @@ function stopPositionAction(e, collection) {
             showStopPositionForm(e.latlng, {
                 added: added,
                 distance: placement?.distance,
-                tags: stopPositionTagsFor(platform, direction),
-                onAdd: () => {
-                    const before = groupMembers(collectionsInGroup(collection))
-                    setStopPosition(platform, placement, nameOf(platform), direction)
-                    onStopPositionsChanged(collection, before)
-                },
+                tags: added || placement ? stopPositionTagsFor(platform, direction) : null,
+                paired: existing && { name: existing.name, id: `${existing.type}/${existing.id.split("_")[0]}` },
+                onAdd: placement
+                    ? () => {
+                          const before = groupMembers(collectionsInGroup(collection))
+                          setStopPosition(platform, placement, nameOf(platform), direction)
+                          onStopPositionsChanged(collection, before)
+                      }
+                    : null,
                 onRemove: () => {
                     const before = groupMembers(collectionsInGroup(collection))
                     removeStopPosition(platform)
                     onStopPositionsChanged(collection, before)
                 },
+                onPair: pairable ? () => setPendingPair({ collection: collection, role: "platform" }) : null,
+                onUnpair: pairable && existing ? () => unpairCollection(collection) : null,
             }),
     }
 }
@@ -1207,34 +1354,61 @@ function addNewStopToLayer(stop) {
 
 // the node that will go on the road, shown so its place along the route is obvious
 function addStopPositionToLayer(platformLatLng, node, layer) {
-    drawStopPosition(platformLatLng, node.latLng, "#e0a800", `${escapeHtml(node.name)} <i>(new stop position)</i>`, layer)
+    return drawStopPosition(
+        platformLatLng,
+        node.latLng,
+        "#e0a800",
+        `${escapeHtml(node.name)} <i>(new stop position)</i>`,
+        layer,
+    )
 }
 
 // the stop OSM already has for a platform: green when the route calls here, grey when not
 function addExistingStopToLayer(platformLatLng, stop, name, layer) {
     const color = stop.member ? "#198754" : "#6c757d"
 
-    drawStopPosition(platformLatLng, stop.latLng, color, `${escapeHtml(name)} <i>(stop position)</i>`, layer)
+    return drawStopPosition(platformLatLng, stop.latLng, color, `${escapeHtml(name)} <i>(stop position)</i>`, layer)
 }
 
 function drawStopPosition(platformLatLng, latLng, color, tooltip, layer) {
-    L.circleMarker(latLng, {
+    const circle = L.circleMarker(latLng, {
         radius: 5,
         weight: 2,
         color: color,
         fillColor: "#fff",
         fillOpacity: 1,
-    })
-        .addTo(layer)
-        .bindTooltip(tooltip, {
-            direction: "top",
-            offset: [0, -8],
-        })
+        className: "bus-stop-circle",
+    }).addTo(layer)
 
-    L.polyline([platformLatLng, latLng], {
+    circle.bindTooltip(tooltip, {
+        direction: "top",
+        offset: [0, -8],
+    })
+
+    const line = L.polyline([platformLatLng, latLng], {
         color: color,
         weight: 2,
         dashArray: "3 3",
         interactive: false,
     }).addTo(layer)
+
+    return { circle: circle, line: line }
+}
+
+// Hovering either end of a platform and its stop picks the pair out in the same yellow:
+// an outline on the platform, and the circle and line drawn in it.
+function linkPairHighlight(marker, { circle, line }) {
+    const color = circle.options.color
+
+    const setHighlight = (on) => {
+        const stroke = on ? "#ffc107" : color
+        line.setStyle({ color: stroke })
+        circle.setStyle({ color: stroke })
+        marker.getElement()?.classList.toggle("bus-stop-highlight", on)
+    }
+
+    for (const part of [marker, circle]) {
+        part.on("mouseover", () => setHighlight(true))
+        part.on("mouseout", () => setHighlight(false))
+    }
 }
