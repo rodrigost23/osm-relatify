@@ -459,8 +459,9 @@ def build_query(
                 # public_transport: a bare highway=bus_stop is the platform all the same.
                 f'node[highway=bus_stop]({bb});'
                 f'out tags center qt;'
-                # and one mapped the other way round, a platform that never says highway=bus_stop
-                f'node[public_transport=platform][bus=yes][!highway]({bb});'
+                # and one mapped the other way round, a platform that never says highway=bus_stop,
+                # which can be a way or an area as well as a node
+                f'nwr[public_transport=platform][bus=yes][!highway]({bb});'
                 f'out tags center qt;'
                 f'nwr[highway=platform][public_transport=platform][name]({bb});'
                 f'out tags center qt;'
