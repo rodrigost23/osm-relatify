@@ -1,7 +1,7 @@
 import asyncio
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from functools import partial
@@ -895,7 +895,8 @@ def insert_skipped_detours(
 def route_stop_visits(
     path: Sequence[GraphKey],
     id_sorted_bus_map: dict[ElementId, list[SortedBusEntry]],
-    repeats: dict[ElementId, int],
+    # a Counter is passed in; compiled, Cython rejects subclasses of dict for a dict annotation
+    repeats: Mapping[ElementId, int],
 ) -> list[ElementId]:
     """The stops the route lists, in the order it reaches them.
 
