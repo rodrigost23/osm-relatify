@@ -345,6 +345,9 @@ function addBusStopToLayer(i, stop, name, role) {
     const tooltip = name + naptanNote + platformNote
 
     const newStopPosition = busStopData[i].stop && isNewStop(busStopData[i].stop) ? busStopData[i].stop : null
+    // the stop OSM already has for this platform, drawn with a line to it just as a new one is
+    const pairedStop =
+        role === "platform" && busStopData[i].stop && !isNewStop(busStopData[i].stop) ? busStopData[i].stop : null
     const signature = JSON.stringify([
         i,
         role,
@@ -353,6 +356,7 @@ function addBusStopToLayer(i, stop, name, role) {
         className,
         tooltip,
         newStopPosition && [newStopPosition.latLng, newStopPosition.name],
+        pairedStop && [pairedStop.latLng, pairedStop.member],
     ])
 
     drawStop(stop, stop.member ? activeBusStopsLayer : inactiveBusStopsLayer, signature, (group) => {
@@ -384,6 +388,7 @@ function addBusStopToLayer(i, stop, name, role) {
         })
 
         if (newStopPosition) addStopPositionToLayer(stop.latLng, newStopPosition, group)
+        if (pairedStop) addExistingStopToLayer(stop.latLng, pairedStop, name, group)
     })
 }
 
@@ -1202,23 +1207,32 @@ function addNewStopToLayer(stop) {
 
 // the node that will go on the road, shown so its place along the route is obvious
 function addStopPositionToLayer(platformLatLng, node, layer) {
-    const latLng = node.latLng
+    drawStopPosition(platformLatLng, node.latLng, "#e0a800", `${escapeHtml(node.name)} <i>(new stop position)</i>`, layer)
+}
 
+// the stop OSM already has for a platform: green when the route calls here, grey when not
+function addExistingStopToLayer(platformLatLng, stop, name, layer) {
+    const color = stop.member ? "#198754" : "#6c757d"
+
+    drawStopPosition(platformLatLng, stop.latLng, color, `${escapeHtml(name)} <i>(stop position)</i>`, layer)
+}
+
+function drawStopPosition(platformLatLng, latLng, color, tooltip, layer) {
     L.circleMarker(latLng, {
         radius: 5,
         weight: 2,
-        color: "#e0a800",
+        color: color,
         fillColor: "#fff",
         fillOpacity: 1,
     })
         .addTo(layer)
-        .bindTooltip(`${escapeHtml(node.name)} <i>(new stop position)</i>`, {
+        .bindTooltip(tooltip, {
             direction: "top",
             offset: [0, -8],
         })
 
     L.polyline([platformLatLng, latLng], {
-        color: "#e0a800",
+        color: color,
         weight: 2,
         dashArray: "3 3",
         interactive: false,
