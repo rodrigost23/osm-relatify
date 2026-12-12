@@ -51,8 +51,10 @@ from models.fetch_relation import (
     FetchRelationBusStopCollection,
     FetchRelationElement,
     PublicTransport,
+    UnmatchedMember,
     assign_none_members,
     find_start_stop_ways,
+    find_unmatched_members,
     relation_member_way_ids,
 )
 from models.final_route import FinalRoute, WarningSeverity
@@ -369,6 +371,15 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
     with print_run_time('Assigning members for stops'):
         bus_stop_collections = assign_none_members(download.bus_stop_collections, relation)
 
+    # Only the first download of a relation says what was lost: a further one only adds
+    # to what is already loaded, and the client keeps the answer it was given.
+    unmatched_members: list[UnmatchedMember] = []
+    if len(download_hist.history) <= 1 and not model.reload:
+        with print_run_time('Finding members that would be dropped'):
+            unmatched_members = await _locate_unmatched_members(
+                find_unmatched_members(bus_stop_collections, relation)
+            )
+
     naptan_stops = []
     naptan_tags = []
     naptan_matched = {}
@@ -414,7 +425,47 @@ async def post_query(model: PostQueryModel, _=Depends(require_user_details)):
         routeMasters=route_masters,
         routeMasterCandidates=route_master_candidates,
         drivingSide=driving_side,
+        unmatchedMembers=unmatched_members,
     )
+
+
+async def _locate_unmatched_members(members: list[UnmatchedMember]) -> list[UnmatchedMember]:
+    """
+    Gives the members nothing was loaded for a place and a name, so that the user can be
+    shown what they are and where. A member that cannot be looked up is still reported,
+    just without those.
+    """
+    result = []
+    for member in members:
+        if member.reason != 'not_found' or member.type == 'relation':
+            result.append(member)
+            continue
+
+        try:
+            if member.type == 'node':
+                element = await _OSM.get_node(member.id)
+                lat_lng = (element['lat'], element['lon'])
+            else:
+                element = await _OSM.get_way(member.id)
+                # a way is placed by its first node
+                node = await _OSM.get_node(element['nodes'][0])
+                lat_lng = (node['lat'], node['lon'])
+        except (HTTPStatusError, KeyError, IndexError):
+            # deleted, or not what OSM says it is; still worth reporting
+            result.append(member)
+            continue
+
+        tags = element.get('tags', {})
+        description = (
+            tags.get('public_transport')
+            or tags.get('highway')
+            or tags.get('amenity')
+            or tags.get('railway')
+            or ''
+        ).replace('_', ' ')
+        result.append(replace(member, latLng=lat_lng, name=tags.get('name', ''), description=description))
+
+    return result
 
 
 async def _build_route_master_view(relation: dict):

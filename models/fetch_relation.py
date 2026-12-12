@@ -206,6 +206,9 @@ class FetchRelation:
     # route masters that other routes with the same ref belong to, offered to link into.
     # None, again, when they could not be looked up.
     routeMasterCandidates: list[RouteMaster] | None = field(default_factory=list)
+    # stop and platform members of the relation that would be dropped or reinterpreted,
+    # for the user to replace or accept. Only the first download says anything.
+    unmatchedMembers: list['UnmatchedMember'] = field(default_factory=list)  # noqa: N815
 
 
 def relation_member_way_ids(relation: dict) -> list[int]:
@@ -271,6 +274,82 @@ def find_start_stop_ways(
     return ways[start_way_id], ways[stop_way_id]
 
 
+def _role_kind(role: str) -> PublicTransport | None:
+    """What a member's role says it is, or None for a role that says neither."""
+    if role.startswith('platform'):
+        return PublicTransport.PLATFORM
+    if role.startswith('stop'):
+        return PublicTransport.STOP_POSITION
+    return None
+
+
+def _role_disagrees(role: str, stop: FetchRelationBusStop) -> bool:
+    kind = _role_kind(role)
+    return kind is not None and kind != stop.public_transport
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class UnmatchedMember:
+    """A stop or platform member of the relation that would be lost, or has the wrong role."""
+
+    type: str
+    id: ElementId
+    role: str
+    # "not_found": nothing the app loaded stands for it.
+    # "wrong_role": it loaded, but as the other kind: a stop_position called a platform.
+    reason: str
+    latLng: tuple[float, float] | None = None  # noqa: N815
+    name: str = ''
+    # what the element is, as its tags say, to tell the user what they are looking at
+    description: str = ''
+
+
+def find_unmatched_members(
+    bus_stop_collections: list[FetchRelationBusStopCollection],
+    relation: dict,
+) -> list[UnmatchedMember]:
+    """
+    The stop and platform members that would be dropped on upload, because nothing loaded
+    stands for them, or that the app would quietly turn into something else because their
+    role and their tags disagree. Ways serving as route ways are not the concern here.
+    """
+    loaded: dict[tuple[str, ElementId], FetchRelationBusStop] = {}
+    for collection in bus_stop_collections:
+        for stop in (collection.platform, collection.stop):
+            if stop is not None:
+                loaded[stop.typed_id] = stop
+
+    result = []
+    seen = set()
+    for member in relation['members']:
+        role = member['role']
+        if _role_kind(role) is None:
+            continue
+
+        typed_id = (member['type'], element_id(member['ref']))
+        if typed_id in seen:
+            continue
+        seen.add(typed_id)
+
+        stop = loaded.get(typed_id)
+        if stop is None:
+            result.append(UnmatchedMember(type=typed_id[0], id=typed_id[1], role=role, reason='not_found'))
+        elif _role_disagrees(role, stop):
+            result.append(
+                UnmatchedMember(
+                    type=typed_id[0],
+                    id=typed_id[1],
+                    role=role,
+                    reason='wrong_role',
+                    latLng=stop.latLng,
+                    name=stop.name,
+                    description=stop.public_transport.value.replace('_', ' '),
+                )
+            )
+
+    return result
+
+
 def assign_none_members(
     bus_stop_collections: list[FetchRelationBusStopCollection],
     relation: dict,
@@ -302,6 +381,9 @@ def assign_none_members(
 
         for i, collection in enumerate(result):
             if collection.platform is not None and collection.platform.typed_id == typed_id:
+                # a member that calls it a stop is reported by find_unmatched_members
+                if _role_disagrees(member['role'], collection.platform):
+                    break
                 result[i] = replace(
                     collection,
                     platform=replace(collection.platform, member=True),
@@ -322,7 +404,9 @@ def assign_none_members(
 
         for i, collection in enumerate(result):
             if collection.platform is None and collection.stop is not None and collection.stop.typed_id == typed_id:
-                result[i] = replace(collection, stop=replace(collection.stop, member=True))
+                if _role_disagrees(member['role'], collection.stop):
+                    break
+                result[i] =replace(collection, stop=replace(collection.stop, member=True))
                 break
 
     return result

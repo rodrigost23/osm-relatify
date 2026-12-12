@@ -1,4 +1,18 @@
-import { busStopData, processBusStopData, stopSummary, undecidedDisagreementStops } from "./busStopsLayer.js"
+import {
+    busStopData,
+    processBusStopData,
+    startReplacingMember,
+    stopSummary,
+    undecidedDisagreementStops,
+} from "./busStopsLayer.js"
+import {
+    droppedMembers,
+    processUnmatchedMembers,
+    resolveMember,
+    setUnmatchedChangedHandler,
+    unresolvedMembers,
+    wantedKind,
+} from "./unmatchedMembers.js"
 import { isNewStop, newStopCount, newStopsPayload } from "./busStopsNew.js"
 import {
     completedStopAreaCount,
@@ -139,6 +153,10 @@ setRouteNavigationHandlers({
 })
 
 setRouteMasterChangeHandler(() => {
+    if (routeData !== null) processRouteWarnings(routeData)
+})
+
+setUnmatchedChangedHandler(() => {
     if (routeData !== null) processRouteWarnings(routeData)
 })
 
@@ -422,6 +440,7 @@ export const processFetchRelationData = (data) => {
     // order is not important here
     processRelationDownloadTriggers(data)
     processBusStopData(data)
+    processUnmatchedMembers(data)
     processRouteMasters(data, { relationId, isCreating })
 }
 
@@ -536,6 +555,61 @@ export const processRouteWarnings = (data) => {
         editWarnings.appendChild(child)
     }
 
+    // A member of the relation that nothing loaded stands for, or whose role and tags
+    // disagree, is lost or rewritten on upload. Each is replaced by a stop the mapper
+    // picks, or let go knowingly, so none goes without being seen.
+    const unresolved = unresolvedMembers()
+    const dropped = droppedMembers()
+
+    for (const member of unresolved) {
+        highestSeverityLevel = Math.max(highestSeverityLevel, 1)
+
+        const what = `${member.type}/${member.id}`
+        const link = `<a href="${osmUrl}/${what}" target="_blank">${what}</a>`
+        const label = member.name ? ` “${escapeHtml(member.name)}”` : ""
+        const kind = member.description ? ` (${escapeHtml(member.description)})` : ""
+        const problem =
+            member.reason === "wrong_role"
+                ? `is a ${escapeHtml(member.description || "different kind of element")}${label}, not a ${wantedKind(member)}`
+                : `was not found in the map data${kind}${label}`
+
+        const child = createElementFromHTML(`
+        <div class="warning warning-HIGH">
+            <div class="warning-message">
+                Member ${link} with role <b>${escapeHtml(member.role)}</b> ${problem}.
+                It will be removed from the relation.
+            </div>
+            <div class="btn-group-vertical ms-2">
+                <button class="btn show btn-primary${member.latLng ? "" : " d-none"}">Show me</button>
+                <button class="btn replace btn-outline-primary">Replace</button>
+                <button class="btn remove btn-outline-danger">Remove</button>
+            </div>
+        </div>`)
+
+        child.querySelector("button.show").onclick = () => map.setView(member.latLng, 19)
+        child.querySelector("button.replace").onclick = () => {
+            if (member.latLng) map.setView(member.latLng, 19)
+            startReplacingMember(member)
+        }
+        child.querySelector("button.remove").onclick = () => resolveMember(member, "removed")
+
+        editWarnings.appendChild(child)
+    }
+
+    if (dropped.length) {
+        const list = dropped.map((m) => `${m.type}/${m.id}`).join(", ")
+
+        editWarnings.appendChild(
+            createElementFromHTML(`
+        <div class="warning warning-LOW">
+            <div class="warning-message">
+                ${dropped.length === 1 ? "A member" : `${dropped.length} members`} will be removed
+                from the relation: ${list}.
+            </div>
+        </div>`),
+        )
+    }
+
     // Stop areas are looked up by a second Overpass query, and one that fails leaves the
     // application unable to tell a place that has no stop area from one it simply could
     // not ask about. It stops offering them rather than offer to create a second
@@ -556,7 +630,11 @@ export const processRouteWarnings = (data) => {
 
     editSubmitBtn.classList.toggle(
         "mt-2",
-        data.warnings.length > 0 || undecided.length > 0 || areasUnknown,
+        data.warnings.length > 0 ||
+            undecided.length > 0 ||
+            unresolved.length > 0 ||
+            dropped.length > 0 ||
+            areasUnknown,
     )
 
     if (highestSeverityLevel === 0) editSubmitBtn.classList.remove("d-none")
@@ -577,6 +655,7 @@ const unloadRoute = () => {
     processRelationWaysData(null)
     processRelationDownloadTriggers(null)
     processBusStopData(null)
+    processUnmatchedMembers(null)
     processRouteMasters(null)
     unloadRelationTags()
     submitComment.value = ""

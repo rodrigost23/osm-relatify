@@ -71,6 +71,7 @@ import {
     setStopPositionDirection,
 } from "./stopPositions.js"
 import { effectiveName, placeKey } from "./stopNames.js"
+import { resolveMember, wantedKind } from "./unmatchedMembers.js"
 import { relationTags } from "./relationTagEditor.js"
 import { createElementFromHTML, escapeHtml, getBusCollectionName, haversine_distance } from "./utils.js"
 import { waysData, waysRBush } from "./waysLayer.js"
@@ -297,9 +298,33 @@ function setPendingPair(pending) {
 
     if (!pending) return
 
+    if (pending.replacing) {
+        panel.querySelector(".pair-panel-text").textContent =
+            `Click a ${pending.role} on the map to take the place of the relation's ${pending.replacing.type}/${pending.replacing.id}. Escape cancels.`
+        return
+    }
+
     const wanted = pending.role === "platform" ? "stop" : "platform"
     const name = getBusCollectionName(pending.collection)
     panel.querySelector(".pair-panel-text").textContent = `Click a ${wanted} on the map to pair it with ${name}. Escape cancels.`
+}
+
+// Waits for the mapper to pick the stop or platform that stands in for a member of the
+// relation that could not be used; see unmatchedMembers.js.
+export function startReplacingMember(item) {
+    setPendingPair({ replacing: item, role: wantedKind(item) })
+}
+
+// Puts the stop picked in the route, in place of the member it replaces.
+function replaceMember(i) {
+    const item = pendingPair.replacing
+    setPendingPair(null)
+
+    // a download since may have changed what is there
+    if (!busStopData[i]) return
+
+    setMemberState(i, true)
+    resolveMember(item, "replaced")
 }
 
 document.addEventListener("keydown", (e) => {
@@ -325,6 +350,11 @@ function onMarkerClick(i, stop, role) {
         return
     }
 
+    if (pendingPair.replacing) {
+        if (role === pendingPair.role) replaceMember(i)
+        return
+    }
+
     const { collection: source, role: sourceRole } = pendingPair
     if (role === sourceRole) return
 
@@ -340,6 +370,11 @@ function onMarkerClick(i, stop, role) {
 
 // the stop a platform is paired with, picked by clicking its circle
 function onStopCircleClick(collection) {
+    if (pendingPair?.replacing) {
+        if (pendingPair.role === "stop") replaceMember(busStopData.indexOf(collection))
+        return
+    }
+
     if (!pendingPair || pendingPair.role !== "platform") return
 
     const source = pendingPair.collection
