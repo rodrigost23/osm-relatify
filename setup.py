@@ -9,8 +9,8 @@ Options.docstrings = False
 Options.annotate = True
 
 paths = (
-    Path('geoutils.py'),
-    Path('route.py'),
+    Path('cython_lib/geoutils.py'),
+    Path('cython_lib/route.py'),
 )
 
 extra_args: list[str] = [

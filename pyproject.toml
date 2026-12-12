@@ -103,5 +103,20 @@ line-ending = "lf"
 quote-style = "single"
 skip-magic-trailing-comma = false
 
+[build-system]
+requires = ["setuptools", "cython"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+# the project is a set of top-level modules run from this folder, not a library to install;
+# the build exists only to compile the Cython extensions in place
+py-modules = []
+
 [tool.uv]
-package = false
+package = true
+# rebuild the extensions whenever their source changes, so a stale .so never shadows it
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "setup.py" },
+  { file = "cython_lib/*.py" },
+]
