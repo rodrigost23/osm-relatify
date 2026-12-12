@@ -284,10 +284,24 @@ const setMemberState = (i, member) => {
     onBusStopDataChanged()
 }
 
-function createBusStopIcon(iconUrl, size, className = "bus-stop-icon") {
-    return L.icon({
+// platforms: rounded square with a bus shelter (roof, two posts, bench)
+// stops: circle with a dot (the spot on the road where the bus halts)
+// green = route member, grey = not a member
+// className goes on the marker itself, which is where the NaPTAN state styles hang
+function createBusStopIcon(role, member, className = "bus-stop-icon") {
+    const isPlatform = role === "platform"
+    const size = isPlatform ? (member ? 30 : 28) : member ? 24 : 22
+    const color = member ? "#198754" : "#6c757d"
+    const radius = isPlatform ? "6px" : "50%"
+    const glyphSize = size - 8
+
+    const glyph = isPlatform
+        ? `<rect x="3" y="3" width="18" height="3" rx="1" fill="${color}"/><rect x="4.5" y="6" width="2.5" height="15" fill="${color}"/><rect x="17" y="6" width="2.5" height="15" fill="${color}"/><rect x="8" y="13" width="8" height="2.5" rx="1" fill="${color}"/>`
+        : `<circle cx="12" cy="12" r="6" fill="${color}"/>`
+
+    return L.divIcon({
         className: className,
-        iconUrl: iconUrl,
+        html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#fff;border:3px solid ${color};border-radius:${radius}"><svg viewBox="0 0 24 24" width="${glyphSize}" height="${glyphSize}">${glyph}</svg></div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
     })
@@ -343,7 +357,7 @@ function addBusStopToLayer(i, stop, name, role) {
 
     drawStop(stop, stop.member ? activeBusStopsLayer : inactiveBusStopsLayer, signature, (group) => {
         const marker = L.marker(stop.latLng, {
-            icon: createBusStopIcon(`/static/img/bus_stop_${stop.member ? "on" : "off"}.webp`, stop.member ? 24 : 20, className),
+            icon: createBusStopIcon(role, stop.member, className),
             opacity: stop.member ? 1 : 0.8,
         }).addTo(group)
 
@@ -1117,7 +1131,7 @@ function addNaptanStopsToLayer() {
         // it looks the same for as long as it is shown
         drawStop(naptanStop, naptanStopsLayer, "", (group) => {
             const marker = L.marker(naptanStop.latLng, {
-                icon: createBusStopIcon("/static/img/bus_stop_off.webp", 20, "bus-stop-icon naptan-stop-icon"),
+                icon: createBusStopIcon("platform", false, "bus-stop-icon naptan-stop-icon"),
             }).addTo(group)
 
             const indicator = naptanStop.indicator ? ` <i>${escapeHtml(naptanStop.indicator)}</i>` : ""
@@ -1160,7 +1174,7 @@ function addNewStopToLayer(stop) {
 
     drawStop(stop, activeBusStopsLayer, signature, (group) => {
         const marker = L.marker(stop.latLng, {
-            icon: createBusStopIcon("/static/img/bus_stop_on.webp", 24, "bus-stop-icon bus-stop-new"),
+            icon: createBusStopIcon("platform", true, "bus-stop-icon bus-stop-new"),
             draggable: true,
             autoPan: true,
         }).addTo(group)

@@ -121,6 +121,10 @@
   margin-bottom: .5rem;
 }
 
+.bus-stop-icon > div {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
 /* a NaPTAN stop that OSM does not have yet */
 .naptan-stop-icon {
   filter: grayscale(1) contrast(.8);
