@@ -1,5 +1,6 @@
 import os
 import secrets
+import subprocess
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
@@ -9,18 +10,29 @@ from urllib.parse import urlsplit
 
 import sentry_sdk
 from dotenv import load_dotenv
-from githead import githead
 
 # the nix shell sources .env itself, but nothing else does; without this, running
 # outside of it silently leaves OSM_CLIENT and friends unset. Real environment
 # variables win, so the nix shell keeps behaving exactly as before.
 load_dotenv()
 
-try:
-    GIT_REVISION = githead()[:7]
-except OSError:
-    # inside a git worktree .git is a file rather than a directory, which githead cannot read
-    GIT_REVISION = ''
+
+
+def _git_revision() -> str:
+    # run git next to this file, so it works from any working directory, with packed refs and in worktrees;
+    # the revision is only informational, so a missing git or .git leaves it empty instead of stopping the app
+    try:
+        return subprocess.check_output(
+            ['git', 'rev-parse', '--short=7', 'HEAD'],
+            cwd=Path(__file__).resolve().parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ''
+
+
+GIT_REVISION = _git_revision()
 
 VERSION = f'git#{GIT_REVISION}' if GIT_REVISION else 'git#unknown'
 

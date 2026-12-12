@@ -9,7 +9,6 @@ dependencies = [
   "cython",
   "dacite",
   "fastapi",
-  "githead",
   "gunicorn",
   "httpx[brotli,zstd]",
   "jinja2",
