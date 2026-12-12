@@ -2,6 +2,7 @@ import asyncio
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -30,7 +31,13 @@ from models.bounding_box import BoundingBox
 from models.bounding_box_collection import BoundingBoxCollection
 from models.download_history import Cell, DownloadHistory
 from models.element_id import ElementId, element_id
-from models.fetch_relation import FetchRelationBusStop, FetchRelationBusStopCollection, FetchRelationElement
+from models.fetch_relation import (
+    FetchRelationBusStop,
+    FetchRelationBusStopCollection,
+    FetchRelationElement,
+    PublicTransport,
+    _public_transport,
+)
 from models.route_master import RouteMaster
 from models.stop_area import StopArea
 from route_masters import (
@@ -735,6 +742,45 @@ def stop_elements(elements: Iterable[dict], places: Mapping[tuple[str, int], Sto
     return tuple(result)
 
 
+def end_way_cut_nodes(
+    member_way_ids: Sequence[int],
+    ways: Iterable[dict],
+    stops: Iterable[dict],
+    places: Mapping[tuple[str, int], StopAreaPlace],
+) -> set[int]:
+    """
+    The stop positions on the first and last way of a route, which the ways are cut at.
+
+    A route starts and ends at a stop, but the way it starts on can run well past the
+    first stop position and the way it ends on past the last. Cutting those ways at their
+    stop positions lets the route leave the part beyond out, and a way the route uses
+    whole is put back together when the change is made, so nothing is cut that is not
+    needed.
+    """
+    if not member_way_ids:
+        return set()
+
+    end_way_ids = {member_way_ids[0], member_way_ids[-1]}
+
+    stop_position_ids = set()
+    for element in stops:
+        if element['type'] != 'node':
+            continue
+
+        # read the way a stop is everywhere else, so what is cut at is what is paired with
+        place = places.get((element['type'], element['id']))
+        if _public_transport(element['tags'], place) == PublicTransport.STOP_POSITION:
+            stop_position_ids.add(element['id'])
+
+    return {
+        node
+        for way in ways
+        if way['id'] in end_way_ids
+        for node in way['nodes']
+        if node in stop_position_ids
+    }
+
+
 def _create_node_counts(ways: list[dict]) -> Counter[int]:
     node_counts: Counter[int] = Counter()
     for way in ways:
@@ -759,8 +805,21 @@ def _split_way_on_intersection(way: dict, node_counts: Mapping[int, int]) -> lis
     return segments
 
 
-def organize_ways(ways: list[dict], turn_in_place_nodes: set[int]) -> tuple[list[dict], dict[ElementId, set[ElementId]], dict[int, list[ElementId]]]:
+def organize_ways(
+    ways: list[dict],
+    turn_in_place_nodes: set[int],
+    extra_cut_nodes: AbstractSet[int] = frozenset(),
+) -> tuple[list[dict], dict[ElementId, set[ElementId]], dict[int, list[ElementId]]]:
+    """
+    Cut the ways into pieces, at every node they share with another way.
+
+    `extra_cut_nodes` are cut at too, as though another way met there: they split the way
+    and the two pieces are connected, like at any other junction.
+    """
     node_counts = _create_node_counts(ways)
+    for node in extra_cut_nodes:
+        node_counts[node] = max(node_counts[node], 2)
+
     node_to_way_map = defaultdict(set)
 
     split_ways: list[dict] = []
@@ -1086,9 +1145,18 @@ class Overpass:
             e['_oneway'] = is_oneway(e['tags'])
             e['_roundabout'] = is_roundabout(e['tags'])
 
+        # ahead of the ways being cut up, which is done at the end stops' stop positions too
+        elements_ex = chain(stop_area_platform_elements, stop_area_stop_position_elements, bus_elements)
+        elements_ex = preprocess_elements(elements_ex)
+        elements_ex = stop_elements(elements_ex, places)
+
         # before the ways are cut up, as a stop position's direction is relative to its way
         unsplit_road_elements = road_elements
-        road_elements, connected_ways_map, id_map = organize_ways(road_elements, turn_in_place_nodes)
+        road_elements, connected_ways_map, id_map = organize_ways(
+            road_elements,
+            turn_in_place_nodes,
+            end_way_cut_nodes(member_way_ids, road_elements, elements_ex, places),
+        )
 
         ways = {
             e['id']: FetchRelationElement(
@@ -1104,11 +1172,6 @@ class Overpass:
             )
             for e in road_elements
         }
-
-        elements_ex = chain(stop_area_platform_elements, stop_area_stop_position_elements, bus_elements)
-        elements_ex = preprocess_elements(elements_ex)
-
-        elements_ex = stop_elements(elements_ex, places)
 
         def kind_tags(e: dict) -> dict[str, str]:
             # a stop in a bus stop area is a bus stop, even if it does not say so itself

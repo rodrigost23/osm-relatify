@@ -607,14 +607,18 @@ async def post_calc_bus_route(ws: WebSocket, _=Depends(require_user_details)):
                 relation_members = get_relation_members(get_task.result()) if get_task is not None else []
 
                 route = route_task.result()
-                route = replace(route, extraWaysToUpdate=tuple(ways_non_members.values()))
+                # the pieces the route was cut short of come first, then the ways it never used
+                left_out_ids = {way.id for way in route.extraWaysToUpdate or ()}
+                route = replace(
+                    route, extraWaysToUpdate=(*(route.extraWaysToUpdate or ()), *ways_non_members.values())
+                )
                 route = sort_and_upgrade_members(route, relation_members, model.stopPlan)
 
                 inactive_naptan_codes = await NAPTAN.find_inactive(route.busStops) if NAPTAN_ENABLED else frozenset()
 
                 final_route = check_for_issues(
                     route=route,
-                    ways=ways_members,
+                    ways={way_id: way for way_id, way in ways_members.items() if way_id not in left_out_ids},
                     start_way=model.startWay,
                     end_way=model.stopWay,
                     bus_stop_collections=model.busStops,

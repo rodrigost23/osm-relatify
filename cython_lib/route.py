@@ -13,7 +13,7 @@ import cython
 import networkx as nx
 
 from cython_lib.geoutils import haversine_distance
-from models.element_id import ElementId
+from models.element_id import ElementId, split_element_id
 from models.fetch_relation import FetchRelationBusStopCollection, FetchRelationElement
 from models.final_route import FinalRoute, FinalRouteWay
 from models.stop_plan import StopPlanEntry
@@ -1091,6 +1091,58 @@ def finalize_route(
     )
 
 
+def trim_to_end_stops(route: FinalRoute) -> FinalRoute:
+    """
+    Leave out what the route runs before its first stop position and after its last.
+
+    The ways are cut at those stop positions beforehand, so the part left out is whole
+    pieces of the way the route starts or ends on. They are handed back as
+    `extraWaysToUpdate`, so a way the route only uses part of is split there when
+    uploaded. Nothing is left out when that would not be only the end way's pieces.
+    """
+    if route.roundtrip or len(route.busStops) < 2:
+        return route
+
+    first_stop = route.busStops[0].stop
+    last_stop = route.busStops[-1].stop
+    if first_stop is None or last_stop is None:
+        return route
+
+    def start_of(route_way: FinalRouteWay) -> tuple[float, float]:
+        return route_way.way.latLngs[-1 if route_way.reversed_latLngs else 0]
+
+    def end_of(route_way: FinalRouteWay) -> tuple[float, float]:
+        return route_way.way.latLngs[0 if route_way.reversed_latLngs else -1]
+
+    ways = route.ways
+    first_index = next((i for i, w in enumerate(ways) if start_of(w) == first_stop.latLng), None)
+    last_index = next((i for i in range(len(ways) - 1, -1, -1) if end_of(ways[i]) == last_stop.latLng), None)
+    if first_index is None or last_index is None or first_index > last_index:
+        return route
+
+    def original_id(route_way: FinalRouteWay) -> int:
+        return split_element_id(route_way.way.id).id
+
+    before = ways[:first_index]
+    after = ways[last_index + 1 :]
+    if any(original_id(w) != original_id(ways[first_index]) for w in before) or any(
+        original_id(w) != original_id(ways[last_index]) for w in after
+    ):
+        return route
+
+    # the same piece twice, as when the route runs a way and comes back, is not left out
+    kept_ids = {w.way.id for w in ways[first_index : last_index + 1]}
+    left_out = tuple(w.way for w in chain(before, after) if w.way.id not in kept_ids)
+    if not before and not after:
+        return route
+
+    kept = ways[first_index : last_index + 1]
+    latlons_gen = (w.way.latLngs[::-1] if w.reversed_latLngs else w.way.latLngs for w in kept)
+    latlons = tuple(chain.from_iterable(latlons if i == 0 else latlons[1:] for i, latlons in enumerate(latlons_gen)))
+
+    return replace(route, ways=tuple(kept), latLngs=latlons, extraWaysToUpdate=left_out)
+
+
 async def calc_bus_route(
     ways_members: dict[ElementId, FetchRelationElement],
     start_way: ElementId,
@@ -1137,4 +1189,5 @@ async def calc_bus_route(
             plan = [entry.id for entry in stop_plan if entry.id in member_ids]
             best_path = follow_stop_plan(best_path, graph, ways_members, id_sorted_bus_map, plan)
 
-    return finalize_route(best_path, ways_members, bus_stop_collections, tags, id_sorted_bus_map, stop_plan)
+    route = finalize_route(best_path, ways_members, bus_stop_collections, tags, id_sorted_bus_map, stop_plan)
+    return trim_to_end_stops(route)
