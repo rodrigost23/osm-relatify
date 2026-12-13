@@ -963,9 +963,6 @@ const applySummaryChecks = () => {
     for (const [index, item] of items.entries()) {
         const checked = index <= summaryCheckedIndex
         item.classList.toggle("route-summary-item-checked", checked)
-        item.querySelector(".stop-icon").src = checked
-            ? "/static/img/bus_stop_check.webp"
-            : "/static/img/bus_stop.webp"
     }
 }
 
@@ -1059,8 +1056,7 @@ export const processRouteStops = (data) => {
             createElementFromHTML(`
         <div class="route-summary-item">
             <span class="stop-drag" title="Drag to move this stop">⠿</span>
-            <img class="stop-icon" src="/static/img/bus_stop.webp" alt="Bus stop icon" height="28">
-            <div class="stop-name">${styleStopName(getBusCollectionName(collection))}${
+            <span class="stop-number" title="Stop ${index + 1} of ${data.busStops.length}">${index + 1}</span>            <div class="stop-name">${styleStopName(getBusCollectionName(collection))}${
                 isNew ? ' <span class="badge text-bg-warning stop-new-badge">new</span>' : ""
             }${roleBadge ? ` <span class="stop-role-badge">${roleBadge}</span>` : ""}</div>
             <div class="stop-info">

@@ -576,8 +576,31 @@
   margin-bottom: .15em;
 }
 
-.route-summary-item .stop-icon {
+.route-summary-item .stop-number {
+  /* a round badge of fixed size, so the names line up from 1 to 3 digits */
+  flex: none;
+  box-sizing: border-box;
+  min-width: 2.2em;
+  height: 2.2em;
+  padding: 0 .35em;
   margin-right: .5em;
+  border-radius: 1.1em;
+  border: 2px solid #ced4da;
+  background: #e9ecef;
+  color: #495057;
+  font-size: .8em;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  line-height: calc(2.2em - 4px);
+  text-align: center;
+}
+
+/* a ticked stop shows a tick filling its green circle, the others their number */
+.route-summary-item-checked .stop-number {
+  border-color: #198754;
+  /* the tick is drawn, not a character, so no font can change the size of the circle */
+  background: #198754 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 60% no-repeat;
+  color: transparent;
 }
 
 .route-summary-item .stop-info {
@@ -625,6 +648,8 @@
 
 .route-summary-item .stop-drag {
   color: #999;
+  /* a ticked row is bold, and in bold the handle is wider: everything after it shifted right */
+  font-weight: normal;
   cursor: grab;
   padding: 0 .35em 0 0;
   user-select: none;
