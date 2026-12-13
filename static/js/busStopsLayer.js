@@ -742,8 +742,11 @@ function nameOf(stop) {
 // Which way along the road the buses calling here travel, as the wiki wants it on a stop
 // position: relative to the way's own direction, not the compass. Taken from how the
 // route actually runs over that way, so the two sides of a road are told apart even when
-// both their stop positions sit on the one way.
+// both their stop positions sit on the one way. Not on a one-way way, where there is only
+// the one direction to tell: nothing is added there.
 function travelDirectionOn(segmentId) {
+    if (waysData[segmentId]?.oneway) return null
+
     const uses = routeData?.ways?.filter((routeWay) => routeWay.way.id === segmentId)
     if (!uses?.length) return null
 

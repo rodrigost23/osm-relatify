@@ -3,7 +3,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from itertools import combinations
-from math import atan2, cos, degrees, radians
+from math import atan2, cos, degrees, log1p, radians
 from operator import itemgetter
 
 import networkx as nx
@@ -31,13 +31,11 @@ _WRONG_DIRECTION = 1e9
 # they go together, so the pair is kept, but any platform the buses do serve comes first
 _WRONG_DIRECTION_IN_STOP_AREA = 1e6
 
-# What a stop position standing directly on a way the route uses is worth, taken off the
-# distance to it. More than any distance between the stops of one place, so of the stop
-# positions a platform could go with, the one the route drives over comes first and
-# distance only decides between those that are alike in that: a platform between two
-# carriageways goes with the stop position on the carriageway the route uses, not the
-# nearer one on the other.
-_ON_ROUTE_BONUS = 1000  # meters
+# What a stop position not on a way the route uses is taken to be further away, in the
+# comparison with the others. It only breaks a tie: a stop position that is not much
+# nearer than one the route drives over loses to it, as on an island platform with a stop
+# position on each carriageway; one that is clearly nearer still wins.
+_OFF_ROUTE_PENALTY = 3  # meters
 
 # how far off square to the road a platform can be and still be clearly on one side of
 # it; one further ahead or behind the stop position than that says nothing either way
@@ -55,6 +53,8 @@ class _Hints:
     driving_side: DrivingSide | None
     # the nodes of the ways the route uses
     route_node_ids: AbstractSet[int] = frozenset()
+    # the nodes of the ways that are one-way for buses
+    oneway_node_ids: AbstractSet[int] = frozenset()
 
 
 def _stop_areas_of(stop_areas: Iterable[StopArea]) -> dict[str, frozenset[int]]:
@@ -183,12 +183,20 @@ def _serves(platform: FetchRelationBusStop, stop: FetchRelationBusStop, hints: _
     bearings are swapped, node/682267945 saying NE-bound on the SW-bound side, and going
     by them gave the NE-bound stop position to it and offered the platform the route
     really uses, node/14220097586, a second one on top of the first.
+
+    Not on a one-way way, where nothing says which side of the lane the buses pull up to:
+    a platform in the median between two carriageways is on the far side of both. There
+    the NaPTAN direction is all there is to go by.
     """
     heading = hints.headings.get(stop.id)
     if heading is None:
         return True
 
-    if hints.driving_side is not None and (side := _side_of_road(platform, stop, heading)) is not None:
+    if (
+        hints.driving_side is not None
+        and not _is_on_oneway(stop, hints)
+        and (side := _side_of_road(platform, stop, heading)) is not None
+    ):
         return side == hints.driving_side
 
     bearing = compass_degrees(platform.tags.get('naptan:Bearing', ''))
@@ -200,13 +208,29 @@ def _is_on_route(stop: FetchRelationBusStop, hints: _Hints) -> bool:
     return stop.type == 'node' and int(stop.id.split('_')[0]) in hints.route_node_ids
 
 
+def _is_on_oneway(stop: FetchRelationBusStop, hints: _Hints) -> bool:
+    """Whether a stop position is a node of a way that is one-way for buses."""
+    return stop.type == 'node' and int(stop.id.split('_')[0]) in hints.oneway_node_ids
+
+
 def _pairing_costs(
     platforms: Sequence[FetchRelationBusStop],
     stops: Sequence[FetchRelationBusStop],
     hints: _Hints,
 ) -> np.ndarray:
     """
-    What pairing each platform with each stop position costs: the distance between them.
+    What pairing each platform with each stop position costs: the distance between them,
+    taken as its logarithm.
+
+    The pairs are chosen for the lowest total, and the total of distances is dominated by
+    whichever pairs are furthest apart: at Cidade Alta, a platform 114 m from every stop
+    position decided which of the two stop positions beside the next platform it was
+    given, by a metre. A logarithm weighs a metre by how much of the distance it is, so the
+    difference between 7.7 m and 7.9 m counts for more than the one between 113.9 m and 115 m.
+    Every platform still ranks the stop positions by distance.
+
+    When the ways the route uses are known, a stop position not on one of them counts as
+    a little further away, to settle between stop positions about as near as each other.
 
     A stop position whose buses go the other way from the platform's is ruled out, unless
     a stop area already holds the two of them. A stop position is tagged with the way the
@@ -224,7 +248,8 @@ def _pairing_costs(
             distance = haversine_distance(platform.latLng, stop.latLng)
 
             if _serves(platform, stop, hints):
-                costs[i, j] = distance - (_ON_ROUTE_BONUS if _is_on_route(stop, hints) else 0)
+                off_route = bool(hints.route_node_ids) and not _is_on_route(stop, hints)
+                costs[i, j] = log1p(distance + (_OFF_ROUTE_PENALTY if off_route else 0))
             elif platform_areas & hints.areas.get(stop.nice_id, frozenset()):
                 costs[i, j] = _WRONG_DIRECTION_IN_STOP_AREA + distance
             else:
@@ -240,6 +265,7 @@ def build_bus_stop_collections(
     stop_areas: Iterable[StopArea] = (),
     driving_side: DrivingSide | None = None,
     route_node_ids: AbstractSet[int] = frozenset(),
+    oneway_node_ids: AbstractSet[int] = frozenset(),
 ) -> list[FetchRelationBusStopCollection]:
     # 1. group by area
     # 2. group by name in area
@@ -248,7 +274,7 @@ def build_bus_stop_collections(
     if not bus_stops:
         return []
 
-    hints = _Hints(headings or {}, _stop_areas_of(stop_areas), driving_side, route_node_ids)
+    hints = _Hints(headings or {}, _stop_areas_of(stop_areas), driving_side, route_node_ids, oneway_node_ids)
     search_latLng = BUS_COLLECTION_SEARCH_AREA / 111_111
     search_latLng_rad = radians(search_latLng)
 

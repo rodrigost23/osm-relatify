@@ -19,11 +19,16 @@ def _position(id, name='Durham Street', **kwargs):
     return _stop(id, {'name': name, 'public_transport': 'stop_position', 'bus': 'yes'}, **kwargs)
 
 
-def _pairs(bus_stops, headings=None, stop_areas=(), driving_side=None, route_node_ids=None):
+def _pairs(bus_stops, headings=None, stop_areas=(), driving_side=None, route_node_ids=None, oneway_node_ids=None):
     return [
         (c.platform.id if c.platform else None, c.stop.id if c.stop else None)
         for c in build_bus_stop_collections(
-            bus_stops, headings, stop_areas, driving_side, route_node_ids or frozenset()
+            bus_stops,
+            headings,
+            stop_areas,
+            driving_side,
+            route_node_ids or frozenset(),
+            oneway_node_ids or frozenset(),
         )
     ]
 
@@ -381,11 +386,25 @@ def test_a_stop_position_on_the_route_wins_when_two_are_about_as_near():
     assert sorted(pairs, key=str) == [('1', '3'), (None, '2')]
 
 
-def test_a_stop_position_on_the_route_wins_even_when_the_other_is_nearer():
-    """A platform between two carriageways goes with the one the route uses."""
-    stops = [_platform(1), _position(2, lat=LAT + 0.00005), _position(3, lat=LAT - 0.00015)]
+def test_a_stop_position_on_the_route_wins_when_it_is_only_a_little_further():
+    """A platform between two carriageways goes with the one the route uses: 8.0 m against 5.6 m."""
+    stops = [_platform(1), _position(2, lat=LAT + 0.00005), _position(3, lat=LAT - 0.000072)]
 
     assert sorted(_pairs(stops, route_node_ids={3}), key=str) == [('1', '3'), (None, '2')]
+
+
+def test_a_clearly_nearer_stop_position_beats_one_on_the_route():
+    """The route only settles a tie; a stop position 11 m further is not one."""
+    stops = [_platform(1), _position(2, lat=LAT + 0.00005), _position(3, lat=LAT - 0.00015)]
+
+    assert sorted(_pairs(stops, route_node_ids={3}), key=str) == [('1', '2'), (None, '3')]
+
+
+def test_without_the_route_known_distance_alone_decides():
+    """A further download says nothing of which ways the route uses."""
+    stops = [_platform(1), _position(2, lat=LAT + 0.00005), _position(3, lat=LAT - 0.000072)]
+
+    assert sorted(_pairs(stops), key=str) == [('1', '2'), (None, '3')]
 
 
 def test_being_on_the_route_does_not_pair_a_stop_position_the_platform_is_not_beside():
@@ -395,3 +414,101 @@ def test_being_on_the_route_does_not_pair_a_stop_position_the_platform_is_not_be
     pairs = _pairs(stops, {'2': 0.0}, driving_side='left', route_node_ids={2})
 
     assert sorted(pairs, key=str) == [('1', None), (None, '2')]
+
+
+# BRT 70 in Rio de Janeiro (relation 22989719), Hospital de Bonsucesso - CPOR. Two platforms in
+# the median between two one-way busways, so each is on the left of its own lane, though
+# traffic keeps right. Only the south stop position is tagged, direction=forward on its way,
+# which runs south; the north one is on the route.
+BRT_NORTH_PLATFORM = {'lat': -22.8654203, 'lon': -43.24780145}
+BRT_SOUTH_PLATFORM = {'lat': -22.86643445, 'lon': -43.24764625}
+BRT_NORTH_STOP = {'lat': -22.8654227, 'lon': -43.2477416}
+BRT_SOUTH_STOP = {'lat': -22.8664424, 'lon': -43.2477127}
+BRT_HEADINGS = {'14484963358': 172.64}
+BRT_ROUTE = {14480995428}
+BRT_ONEWAY = {14480995428, 14484963358}
+
+
+def _brt_stops(naptan_bearing=None):
+    name = 'Hospital de Bonsucesso - CPOR'
+    platform_tags = {'name': name, 'public_transport': 'platform', 'bus': 'yes'}
+    if naptan_bearing:
+        platform_tags['naptan:Bearing'] = naptan_bearing
+    stop_tags = {'name': name, 'public_transport': 'stop_position', 'bus': 'yes'}
+
+    return [
+        _stop(1347372837, platform_tags, **BRT_NORTH_PLATFORM),
+        _stop(1592390480, platform_tags, **BRT_SOUTH_PLATFORM),
+        _stop(14480995428, stop_tags, **BRT_NORTH_STOP),
+        _stop(14484963358, {**stop_tags, 'direction': 'forward'}, **BRT_SOUTH_STOP),
+    ]
+
+
+def test_median_platforms_on_one_way_roads_pair_with_the_stop_position_beside_them():
+    pairs = _pairs(
+        _brt_stops(),
+        BRT_HEADINGS,
+        driving_side='right',
+        route_node_ids=BRT_ROUTE,
+        oneway_node_ids=BRT_ONEWAY,
+    )
+
+    assert sorted(pairs) == [('1347372837', '14480995428'), ('1592390480', '14484963358')]
+
+
+def test_the_side_of_the_road_would_swap_them_were_the_ways_not_one_way():
+    """The control: without the exemption the far stop position is turned away, and they swap."""
+    pairs = _pairs(_brt_stops(), BRT_HEADINGS, driving_side='right', route_node_ids=BRT_ROUTE)
+
+    assert sorted(pairs) == [('1347372837', '14484963358'), ('1592390480', '14480995428')]
+
+
+# BRT 60 and 70 in Rio de Janeiro, Cidade Alta. One station of two platform segments in a
+# line, 113 m apart. The west one has a stop position on each carriageway, 8 m off, the one
+# on the route 0.2 m nearer. The east one has none of its own.
+CIDADE_ALTA_WEST_PLATFORM = {'lat': -22.8148036, 'lon': -43.2926808}
+CIDADE_ALTA_EAST_PLATFORM = {'lat': -22.815066, 'lon': -43.29161595}
+CIDADE_ALTA_ON_ROUTE = {'lat': -22.8147357, 'lon': -43.2926674}
+CIDADE_ALTA_OTHER_SIDE = {'lat': -22.8148664, 'lon': -43.2927172}
+
+
+def _cidade_alta():
+    name = 'Cidade Alta'
+    platform_tags = {'name': name, 'public_transport': 'platform', 'bus': 'yes'}
+    stop_tags = {'name': name, 'public_transport': 'stop_position', 'bus': 'yes'}
+
+    return [
+        _stop(1347372866, platform_tags, **CIDADE_ALTA_WEST_PLATFORM),
+        _stop(1593837392, platform_tags, **CIDADE_ALTA_EAST_PLATFORM),
+        _stop(14480032424, stop_tags, **CIDADE_ALTA_ON_ROUTE),
+        _stop(14480013375, stop_tags, **CIDADE_ALTA_OTHER_SIDE),
+    ]
+
+
+def test_the_platform_takes_the_stop_position_on_the_route_though_a_far_platform_is_nearer_the_other():
+    """
+    The pairs were chosen for the lowest total of distances, and the far platform's 113.9 m
+    against 115.0 m outweighed the near one's 7.7 m against 7.9 m.
+    """
+    pairs = _pairs(
+        _cidade_alta(),
+        driving_side='right',
+        route_node_ids={14480032424},
+        oneway_node_ids={14480032424, 14480013375},
+    )
+
+    assert sorted(pairs) == [('1347372866', '14480032424'), ('1593837392', '14480013375')]
+
+
+def test_naptan_still_rules_out_a_stop_position_on_a_one_way_road():
+    """Only the side of the road is set aside there; a platform NaPTAN says faces the other way is still not paired."""
+    pairs = _pairs(
+        _brt_stops(naptan_bearing='N'),
+        BRT_HEADINGS,
+        driving_side='right',
+        route_node_ids=BRT_ROUTE,
+        oneway_node_ids=BRT_ONEWAY,
+    )
+
+    # the tagged stop position heads south, so a platform marked northbound is not its own
+    assert ('1592390480', '14484963358') not in pairs

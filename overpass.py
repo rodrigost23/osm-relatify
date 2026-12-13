@@ -1196,8 +1196,11 @@ class Overpass:
         )
         # a stop position on a way the route uses wins over one equally near that it passes by
         route_node_ids = {node_id for way in ways.values() if way.member for node_id in way.nodes}
+        # the side of a one-way road the buses pull up to is anyone's guess, so the side of
+        # the road is not what pairs a platform with a stop position there
+        oneway_node_ids = {node_id for way in ways.values() if way.oneway for node_id in way.nodes}
         bus_stop_collections = build_bus_stop_collections(
-            stops, headings, parse_stop_areas(stop_area_relations), driving_side, route_node_ids
+            stops, headings, parse_stop_areas(stop_area_relations), driving_side, route_node_ids, oneway_node_ids
         )
         bus_stop_collections = tuple(c for c in bus_stop_collections if bbc.contains(c.best.latLng))
 
