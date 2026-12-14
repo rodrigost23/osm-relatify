@@ -1,6 +1,18 @@
 """Pairing each platform with the stop position that serves it."""
 
-from bus_collection_builder import build_bus_stop_collections, name_unnamed_stop_positions, stop_position_headings
+from math import cos, radians
+
+import pytest
+
+from bus_collection_builder import (
+    _distance,
+    _distance_to_outline,
+    _Hints,
+    build_bus_stop_collections,
+    name_unnamed_stop_positions,
+    stop_position_headings,
+)
+from cython_lib.geoutils import haversine_distance
 from models.fetch_relation import FetchRelationBusStop
 from models.stop_area import StopArea
 
@@ -19,7 +31,28 @@ def _position(id, name='Durham Street', **kwargs):
     return _stop(id, {'name': name, 'public_transport': 'stop_position', 'bus': 'yes'}, **kwargs)
 
 
-def _pairs(bus_stops, headings=None, stop_areas=(), driving_side=None, route_node_ids=None, oneway_node_ids=None):
+def _way_platform(id, outline, name='Durham Street', tags=None):
+    """A platform mapped as a way: its center is the middle of the bounds of its outline."""
+    lats, lons = [lat for lat, _ in outline], [lon for _, lon in outline]
+    data = {
+        'id': id,
+        'type': 'way',
+        'lat': (min(lats) + max(lats)) / 2,
+        'lon': (min(lons) + max(lons)) / 2,
+        'tags': tags or {'name': name, 'public_transport': 'platform', 'bus': 'yes'},
+    }
+    return FetchRelationBusStop.from_data(data), {f'way/{id}': tuple(outline)}
+
+
+def _pairs(
+    bus_stops,
+    headings=None,
+    stop_areas=(),
+    driving_side=None,
+    route_node_ids=None,
+    oneway_node_ids=None,
+    outlines=None,
+):
     return [
         (c.platform.id if c.platform else None, c.stop.id if c.stop else None)
         for c in build_bus_stop_collections(
@@ -29,6 +62,7 @@ def _pairs(bus_stops, headings=None, stop_areas=(), driving_side=None, route_nod
             driving_side,
             route_node_ids or frozenset(),
             oneway_node_ids or frozenset(),
+            outlines or {},
         )
     ]
 
@@ -498,6 +532,151 @@ def test_the_platform_takes_the_stop_position_on_the_route_though_a_far_platform
     )
 
     assert sorted(pairs) == [('1347372866', '14480032424'), ('1593837392', '14480013375')]
+
+
+# BRT 51 in Rio de Janeiro, Padre João Cribbin. One 55 m platform between the two busways,
+# with a stop position near each end: the route's at the south end, the other carriageway's
+# at the north end. Measured to the middle of the platform the other one is the nearer,
+# 21.8 m against 30.0 m; to the platform itself they are 7.8 m and 8.0 m.
+PADRE_PLATFORM = [(-22.8761661, -43.4051239), (-22.87577, -43.4054461)]
+PADRE_ON_ROUTE = {'lat': -22.8762185, 'lon': -43.4051752}
+PADRE_OTHER_SIDE = {'lat': -22.8757792, 'lon': -43.405341}
+
+
+def _padre_joao_cribbin():
+    platform, outlines = _way_platform(730950615, PADRE_PLATFORM, name='Padre João Cribbin')
+    stop_tags = {'name': 'Padre João Cribbin', 'public_transport': 'stop_position', 'bus': 'yes'}
+    stops = [
+        _stop(6846085171, stop_tags, **PADRE_ON_ROUTE),
+        _stop(6846085170, stop_tags, **PADRE_OTHER_SIDE),
+    ]
+    return [platform, *stops], outlines
+
+
+def test_a_long_platform_is_measured_to_where_it_is_nearest_the_stop_position():
+    stops, outlines = _padre_joao_cribbin()
+
+    pairs = _pairs(
+        stops,
+        driving_side='right',
+        route_node_ids={6846085171},
+        oneway_node_ids={6846085171, 6846085170},
+        outlines=outlines,
+    )
+
+    assert sorted(pairs, key=str) == [('730950615', '6846085171'), (None, '6846085170')]
+
+
+def test_a_long_platform_measured_to_its_middle_pairs_with_the_wrong_stop_position():
+    """The control: without the outline it is the old distance to the middle."""
+    stops, _ = _padre_joao_cribbin()
+
+    pairs = _pairs(
+        stops,
+        driving_side='right',
+        route_node_ids={6846085171},
+        oneway_node_ids={6846085171, 6846085170},
+    )
+
+    assert sorted(pairs, key=str) == [('730950615', '6846085170'), (None, '6846085171')]
+
+
+def _node_and_way_platforms(node_north=0.000045):
+    """
+    A platform node north of a stop position (5 m by default), and a platform way passing
+    3 m south of it. Their refs make two groups of one place, which the stop position, bare,
+    belongs to.
+    """
+    node = _stop(
+        1,
+        {'name': 'Durham Street', 'ref': 'N', 'public_transport': 'platform', 'highway': 'bus_stop', 'bus': 'yes'},
+        lat=LAT + node_north,
+    )
+    way, outlines = _way_platform(
+        2,
+        [(LAT - 0.000027, -1.7792 - 0.0003), (LAT - 0.000027, -1.7792 + 0.0003)],
+        tags={'name': 'Durham Street', 'ref': 'W', 'public_transport': 'platform', 'bus': 'yes'},
+    )
+    return node, way, outlines
+
+
+def test_a_platform_node_takes_the_stop_position_over_a_platform_way_about_as_near():
+    """5 m to the node and 3 m to the way: the way is nearer, but not by more than a way's 3 m."""
+    node, way, outlines = _node_and_way_platforms()
+
+    pairs = _pairs([node, way, _position(3, lat=LAT, lon=-1.7792)], outlines=outlines)
+
+    assert sorted(pairs, key=str) == [('1', '3'), ('2', None)]
+
+
+def test_a_platform_way_passing_clearly_nearer_keeps_the_stop_position():
+    """12 m to the node and 3 m to the way: that is not a tie."""
+    node, way, outlines = _node_and_way_platforms(node_north=0.000108)
+
+    pairs = _pairs([node, way, _position(3, lat=LAT, lon=-1.7792)], outlines=outlines)
+
+    assert sorted(pairs, key=str) == [('1', None), ('2', '3')]
+
+
+def test_a_platform_node_far_from_the_stop_position_does_not_take_it_from_the_way_beside_it():
+    """
+    INTO in Rio: a platform way 5.6 m from the stop position and a platform node, which the
+    relations do not use, 138 m away. The same name makes them one place.
+    """
+    way, outlines = _way_platform(
+        2,
+        [(LAT - 0.000045, -1.7792 - 0.0008), (LAT - 0.000045, -1.7792 + 0.0008)],
+        name='INTO',
+    )
+    node = _platform(1, name='INTO', lat=LAT + 0.001242, lon=-1.7792)
+
+    pairs = _pairs([node, way, _position(3, name='INTO', lat=LAT, lon=-1.7792)], outlines=outlines)
+
+    assert sorted(pairs, key=str) == [('1', None), ('2', '3')]
+
+
+def test_a_platform_node_and_a_platform_way_each_keep_a_stop_position_when_there_are_two():
+    node, way, outlines = _node_and_way_platforms()
+
+    pairs = _pairs(
+        [node, way, _position(3, lat=LAT + 0.00004, lon=-1.7792), _position(4, lat=LAT - 0.00004, lon=-1.7792)],
+        outlines=outlines,
+    )
+
+    assert sorted(pairs) == [('1', '3'), ('2', '4')]
+
+
+def test_of_two_platform_ways_the_nearer_one_takes_the_only_stop_position():
+    near, outlines = _way_platform(1, [(LAT - 0.00003, -1.7795), (LAT - 0.00003, -1.7789)])
+    far, far_outlines = _way_platform(2, [(LAT - 0.00016, -1.7795), (LAT - 0.00016, -1.7789)])
+
+    pairs = _pairs([near, far, _position(3, lon=-1.7792)], outlines={**outlines, **far_outlines})
+
+    assert sorted(pairs, key=str) == [('1', '3'), ('2', None)]
+
+
+def test_the_distance_to_a_line_is_to_its_nearest_point_wherever_along_it():
+    east = 1 / (111_111 * cos(radians(LAT)))  # a meter, in degrees of longitude
+    north = 1 / 111_111
+    line = [(LAT, -1.7792), (LAT, -1.7792 + 100 * east)]
+
+    # beside the middle of the segment, not at a corner
+    assert _distance_to_outline((LAT + 10 * north, -1.7792 + 50 * east), line) == pytest.approx(10, abs=0.05)
+    # beyond the end, so the end itself is the nearest
+    assert _distance_to_outline((LAT, -1.7792 + 120 * east), line) == pytest.approx(20, abs=0.05)
+    # the nearest of several segments
+    bent = [*line, (LAT + 30 * north, -1.7792 + 100 * east)]
+    assert _distance_to_outline((LAT + 20 * north, -1.7792 + 90 * east), bent) == pytest.approx(10, abs=0.05)
+    # a line that is one point is that point
+    assert _distance_to_outline((LAT + 5 * north, -1.7792), [(LAT, -1.7792), (LAT, -1.7792)]) == pytest.approx(
+        5, abs=0.05
+    )
+
+
+def test_a_platform_without_an_outline_is_measured_to_its_center():
+    platform, stop = _platform(1), _position(2, lat=LAT + 0.0001)
+
+    assert _distance(platform, stop, _Hints({}, {}, None)) == pytest.approx(haversine_distance(platform.latLng, stop.latLng))
 
 
 def test_naptan_still_rules_out_a_stop_position_on_a_one_way_road():

@@ -1,9 +1,9 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, replace
-from itertools import combinations
-from math import atan2, cos, degrees, log1p, radians
+from dataclasses import dataclass, field, replace
+from itertools import combinations, pairwise
+from math import atan2, cos, degrees, hypot, log1p, radians
 from operator import itemgetter
 
 import networkx as nx
@@ -34,8 +34,18 @@ _WRONG_DIRECTION_IN_STOP_AREA = 1e6
 # What a stop position not on a way the route uses is taken to be further away, in the
 # comparison with the others. It only breaks a tie: a stop position that is not much
 # nearer than one the route drives over loses to it, as on an island platform with a stop
-# position on each carriageway; one that is clearly nearer still wins.
-_OFF_ROUTE_PENALTY = 3  # meters
+# position on each carriageway; one that is clearly nearer still wins. The gap between the
+# two on the BRT routes of Rio goes up to 4.3 m, at Tapebuias, and then to 12.1 m at Leila
+# Diniz, which no tie-break this small could settle without costing others.
+_OFF_ROUTE_PENALTY = 6  # meters
+
+# What a platform that is not a node is taken to be further away, in the same way. A platform
+# node is the stop's own marker, and a way or an area is only its outline, which can pass
+# right beside a stop position that belongs to the node: of two platforms about as near as
+# each other, the node gets it. A node some way off is no competitor, so the outline beside
+# the stop position keeps it: at INTO the platform way is 5.6 m from the stop position and
+# a platform node 138 m.
+_OUTLINE_PLATFORM_PENALTY = 3  # meters
 
 # how far off square to the road a platform can be and still be clearly on one side of
 # it; one further ahead or behind the stop position than that says nothing either way
@@ -55,6 +65,8 @@ class _Hints:
     route_node_ids: AbstractSet[int] = frozenset()
     # the nodes of the ways that are one-way for buses
     oneway_node_ids: AbstractSet[int] = frozenset()
+    # the outline of each platform mapped as a way, by "type/id"
+    outlines: Mapping[str, Sequence[tuple[float, float]]] = field(default_factory=dict)
 
 
 def _stop_areas_of(stop_areas: Iterable[StopArea]) -> dict[str, frozenset[int]]:
@@ -213,6 +225,51 @@ def _is_on_oneway(stop: FetchRelationBusStop, hints: _Hints) -> bool:
     return stop.type == 'node' and int(stop.id.split('_')[0]) in hints.oneway_node_ids
 
 
+def _distance_to_outline(point: tuple[float, float], outline: Sequence[tuple[float, float]]) -> float:
+    """
+    How far a point is from the nearest point of a line, which can be anywhere along it
+    and not only one of its corners, in meters.
+
+    Flat meters around the point itself: a platform is metres long, and across it the
+    ground is flat to well within what the places are mapped to.
+    """
+    lat, lon = point
+    metres_per_degree = 111_111
+    east_scale = metres_per_degree * cos(radians(lat))
+
+    def local(corner: tuple[float, float]) -> tuple[float, float]:
+        return (corner[1] - lon) * east_scale, (corner[0] - lat) * metres_per_degree
+
+    nearest = float('inf')
+
+    for (x1, y1), (x2, y2) in pairwise(local(corner) for corner in outline):
+        dx, dy = x2 - x1, y2 - y1
+        length_squared = dx * dx + dy * dy
+        # how far along the segment the point's nearest is, 0 at its start and 1 at its end
+        along = 0.0 if length_squared == 0 else max(0.0, min(1.0, -(x1 * dx + y1 * dy) / length_squared))
+        nearest = min(nearest, hypot(x1 + along * dx, y1 + along * dy))
+
+    return nearest
+
+
+def _distance(platform: FetchRelationBusStop, stop: FetchRelationBusStop, hints: _Hints) -> float:
+    """
+    How far a stop position is from a platform: to its nearest point when its outline is
+    known, to its middle when it is not (a node, or an area made of several ways).
+
+    Measured to the middle, a long platform is further from the stop position at one of
+    its ends than from one at its middle, which can be the one on the other carriageway:
+    at Padre João Cribbin, a 55 m platform with a stop position at each end, 30.0 m to the
+    one on the route and 21.8 m to the one that is not, for 7.8 m and 8.0 m to the outline.
+    """
+    outline = hints.outlines.get(platform.nice_id)
+
+    if outline is None:
+        return haversine_distance(platform.latLng, stop.latLng)
+
+    return _distance_to_outline(stop.latLng, outline)
+
+
 def _pairing_costs(
     platforms: Sequence[FetchRelationBusStop],
     stops: Sequence[FetchRelationBusStop],
@@ -220,7 +277,8 @@ def _pairing_costs(
 ) -> np.ndarray:
     """
     What pairing each platform with each stop position costs: the distance between them,
-    taken as its logarithm.
+    taken as its logarithm. For a platform mapped as a way it is the distance to the
+    nearest point along it, not to its middle.
 
     The pairs are chosen for the lowest total, and the total of distances is dominated by
     whichever pairs are furthest apart: at Cidade Alta, a platform 114 m from every stop
@@ -231,6 +289,8 @@ def _pairing_costs(
 
     When the ways the route uses are known, a stop position not on one of them counts as
     a little further away, to settle between stop positions about as near as each other.
+    A platform mapped as a way or an area counts as a little further away from every stop
+    position, to settle between platforms about as near as each other in favour of a node.
 
     A stop position whose buses go the other way from the platform's is ruled out, unless
     a stop area already holds the two of them. A stop position is tagged with the way the
@@ -245,11 +305,14 @@ def _pairing_costs(
         platform_areas = hints.areas.get(platform.nice_id, frozenset())
 
         for j, stop in enumerate(stops):
-            distance = haversine_distance(platform.latLng, stop.latLng)
+            distance = _distance(platform, stop, hints)
 
             if _serves(platform, stop, hints):
                 off_route = bool(hints.route_node_ids) and not _is_on_route(stop, hints)
-                costs[i, j] = log1p(distance + (_OFF_ROUTE_PENALTY if off_route else 0))
+                penalty = (_OFF_ROUTE_PENALTY if off_route else 0) + (
+                    _OUTLINE_PLATFORM_PENALTY if platform.type != 'node' else 0
+                )
+                costs[i, j] = log1p(distance + penalty)
             elif platform_areas & hints.areas.get(stop.nice_id, frozenset()):
                 costs[i, j] = _WRONG_DIRECTION_IN_STOP_AREA + distance
             else:
@@ -266,6 +329,7 @@ def build_bus_stop_collections(
     driving_side: DrivingSide | None = None,
     route_node_ids: AbstractSet[int] = frozenset(),
     oneway_node_ids: AbstractSet[int] = frozenset(),
+    outlines: Mapping[str, Sequence[tuple[float, float]]] | None = None,
 ) -> list[FetchRelationBusStopCollection]:
     # 1. group by area
     # 2. group by name in area
@@ -274,7 +338,14 @@ def build_bus_stop_collections(
     if not bus_stops:
         return []
 
-    hints = _Hints(headings or {}, _stop_areas_of(stop_areas), driving_side, route_node_ids, oneway_node_ids)
+    hints = _Hints(
+        headings or {},
+        _stop_areas_of(stop_areas),
+        driving_side,
+        route_node_ids,
+        oneway_node_ids,
+        outlines or {},
+    )
     search_latLng = BUS_COLLECTION_SEARCH_AREA / 111_111
     search_latLng_rad = radians(search_latLng)
 

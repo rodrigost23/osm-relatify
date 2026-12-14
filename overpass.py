@@ -460,13 +460,16 @@ def build_query(
                 f'node[highway=bus_stop]({bb});'
                 f'out tags center qt;'
                 # and one mapped the other way round, a platform that never says highway=bus_stop,
-                # which can be a way or an area as well as a node
+                # which can be a way or an area as well as a node. These come with their outline
+                # (geom, which replaces center): a platform is measured to by its nearest point,
+                # and the middle of a long one can be further from its stop position than the
+                # other platform's is. preprocess_elements works the middle out from its bounds.
                 f'nwr[public_transport=platform][bus=yes][!highway]({bb});'
-                f'out tags center qt;'
+                f'out tags geom qt;'
                 f'nwr[highway=platform][public_transport=platform][name]({bb});'
-                f'out tags center qt;'
+                f'out tags geom qt;'
                 f'nwr[highway=platform][public_transport=platform][ref]({bb});'
-                f'out tags center qt;'
+                f'out tags geom qt;'
                 f'node[public_transport=stop_position][name]({bb});'
                 f'out tags center qt;'
                 f'node[public_transport=stop_position][bus=yes][!name]({bb});'
@@ -480,9 +483,9 @@ def build_query(
             'node(r.r:platform);'
             'out tags center qt;'
             'way(r.r:platform);'
-            'out tags center qt;'
+            'out tags geom qt;'
             'rel(r.r:platform);'
-            'out tags center qt;'
+            'out tags geom qt;'
             'out count;'
             '(node(r.r:stop);node(r.r:stop_position););'
             'out tags center qt;'
@@ -886,12 +889,33 @@ def existing_stop_areas(
 def preprocess_elements(elements: Iterable[dict]) -> tuple[dict, ...]:
     # deduplicate by type/id
     result: tuple[dict, ...] = tuple({(e['type'], e['id']): e for e in elements}.values())
-    # extract center
     for e in result:
+        # extract center
         center: dict | None = e.get('center')
         if center is not None:
             e.update(center)
+
+        # one downloaded with its outline has no center, but the bounds it fits in: its middle
+        # is the center, as Overpass works it out for a way
+        bounds: dict | None = e.get('bounds')
+        if 'lat' not in e and bounds is not None:
+            e['lat'] = (bounds['minlat'] + bounds['maxlat']) / 2
+            e['lon'] = (bounds['minlon'] + bounds['maxlon']) / 2
     return result
+
+
+def platform_outlines(elements: Iterable[dict]) -> dict[str, tuple[tuple[float, float], ...]]:
+    """
+    The outline of each platform mapped as a way, by "type/id".
+
+    A relation comes with the geometry of its members, not an outline of its own, and a
+    node has none, so those are measured to by their center.
+    """
+    return {
+        f'way/{e["id"]}': tuple((p['lat'], p['lon']) for p in e['geometry'])
+        for e in elements
+        if e['type'] == 'way' and len(e.get('geometry') or ()) >= 2
+    }
 
 
 def optimize_cells_and_get_bbs(
@@ -1149,6 +1173,7 @@ class Overpass:
         # ahead of the ways being cut up, which is done at the end stops' stop positions too
         elements_ex = chain(stop_area_platform_elements, stop_area_stop_position_elements, bus_elements)
         elements_ex = preprocess_elements(elements_ex)
+        outlines = platform_outlines(elements_ex)
         elements_ex = stop_elements(elements_ex, places)
 
         # before the ways are cut up, as a stop position's direction is relative to its way
@@ -1200,7 +1225,13 @@ class Overpass:
         # the road is not what pairs a platform with a stop position there
         oneway_node_ids = {node_id for way in ways.values() if way.oneway for node_id in way.nodes}
         bus_stop_collections = build_bus_stop_collections(
-            stops, headings, parse_stop_areas(stop_area_relations), driving_side, route_node_ids, oneway_node_ids
+            stops,
+            headings,
+            parse_stop_areas(stop_area_relations),
+            driving_side,
+            route_node_ids,
+            oneway_node_ids,
+            outlines,
         )
         bus_stop_collections = tuple(c for c in bus_stop_collections if bbc.contains(c.best.latLng))
 
