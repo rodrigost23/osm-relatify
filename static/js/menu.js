@@ -121,6 +121,7 @@ const routeSummaryPlan = document.getElementById("route-summary-plan")
 const submitUploadBtn = document.querySelector("#view-submit .btn-upload")
 const submitDownloadBtn = document.querySelector("#view-submit .btn-download")
 const submitComment = document.getElementById("submit-comment")
+const submitRouteTitle = document.getElementById("submit-route-title")
 
 export let relationId = null
 
@@ -192,6 +193,9 @@ const updateRouteHeader = () => {
 
     editingLabel.innerText =
         from && to ? `${from} → ${to}` : name || (known ? "Editing relation" : "Creating relation")
+
+    // the review names the route as the line list does: its ref, then where it goes
+    submitRouteTitle.textContent = ref ? `${ref}: ${editingLabel.innerText}` : editingLabel.innerText
 
     routeBadge.textContent = ref
     routeBadge.classList.toggle("d-none", ref === "")

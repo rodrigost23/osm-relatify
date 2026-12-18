@@ -1,4 +1,6 @@
 import { map, openInOpenStreetMap } from "./map.js"
+import { MAP } from "./mapStyle.js"
+import { menuDivider, menuHtml, menuItem, menuNote, setMenuHeading } from "./mapMenu.js"
 import { requestCalcBusRoute } from "./waysRoute.js"
 import {
     isUTurnAllowed,
@@ -39,12 +41,13 @@ export function processRelationEndpointData(fetchData) {
     }
 }
 
-function createEndpointIcon(iconUrl) {
-    const size = 24
+// a rounded square with a white rim: green with the start glyph, red with the finish flag
+function createEndpointIcon(glyph, colour) {
+    const size = 22
 
-    return L.icon({
+    return L.divIcon({
         className: "endpoint-icon",
-        iconUrl: iconUrl,
+        html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:5px;border:2px solid #fff;background:${colour};color:#fff"><span class="material-symbols-outlined" style="font-size:14px" aria-hidden="true">${glyph}</span></div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
     })
@@ -64,7 +67,7 @@ function setStartMarker(way) {
 
     if (startWay) {
         startMarker = L.marker(way.midpoint, {
-            icon: createEndpointIcon("/static/img/start.webp"),
+            icon: createEndpointIcon("start", MAP.start),
             interactive: false,
         }).addTo(map)
     }
@@ -82,7 +85,7 @@ function setStopMarker(way) {
 
     if (stopWay) {
         stopMarker = L.marker(way.midpoint, {
-            icon: createEndpointIcon("/static/img/finish.webp"),
+            icon: createEndpointIcon("sports_score", MAP.end),
             interactive: false,
         }).addTo(map)
     }
@@ -96,13 +99,6 @@ function clearPopup() {
         popup = null
     }
 }
-
-const U_TURN_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M6 20V9a5 5 0 0 1 10 0v11"/>
-        <polyline points="12,16 16,20 20,16"/>
-    </svg>`
 
 export function showContextMenu(e, way) {
     clearPopup()
@@ -118,22 +114,25 @@ export function showContextMenu(e, way) {
 
     let uTurnButton
     if (fromOsm) {
-        uTurnButton = `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-u-turn"
-                               disabled title="This end is tagged highway=turning_circle in OpenStreetMap">
-                           ${U_TURN_ICON}
-                           <div>Turning circle</div>
-                       </button>`
+        uTurnButton = menuItem({
+            id: "ep-u-turn",
+            icon: "u_turn_left",
+            label: "Turning circle",
+            attrs: 'disabled title="This end is tagged highway=turning_circle in OpenStreetMap"',
+        })
     } else if (unusable) {
-        uTurnButton = `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-u-turn"
-                               disabled title="A oneway cannot be driven back the way it was entered">
-                           ${U_TURN_ICON}
-                           <div>No U-turn</div>
-                       </button>`
+        uTurnButton = menuItem({
+            id: "ep-u-turn",
+            icon: "u_turn_left",
+            label: "No U-turn",
+            attrs: 'disabled title="A oneway cannot be driven back the way it was entered"',
+        })
     } else {
-        uTurnButton = `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-u-turn">
-                           ${U_TURN_ICON}
-                           <div>${allowed ? "<b>Disallow</b> U-turn" : "Allow <b>U-turn</b>"}</div>
-                       </button>`
+        uTurnButton = menuItem({
+            id: "ep-u-turn",
+            icon: "u_turn_left",
+            label: allowed ? "Disallow U-turn" : "Allow U-turn",
+        })
     }
 
     // Which way buses use this road, for settling which way round a loop goes. A oneway
@@ -141,41 +140,36 @@ export function showContextMenu(e, way) {
     const travel = getTravel(way)
     const heading = headingAt(way, e.latlng)
     const travelButton = (value, label, arrowHeading) =>
-        `<button class="btn btn-sm btn-light d-flex flex-column align-items-center${travel === value ? " active" : ""}"
-                 data-travel="${value}" title="${label}">
-             ${arrowHeading === null ? '<span class="travel-either">⇅</span>' : arrowSvg(arrowHeading, 24)}
-             <div>${label}</div>
-         </button>`
+        menuItem({
+            icon: arrowHeading === null ? '<span class="travel-either">⇅</span>' : arrowSvg(arrowHeading, 18),
+            label,
+            className: travel === value ? "is-active" : "",
+            attrs: `data-travel="${value}"`,
+            trailing: travel === value ? menuNote("✓", "is-done") : "",
+        })
     const travelButtons = way.oneway
         ? ""
-        : `<div class="btn-group text-center mt-1 w-100">
-               ${travelButton("forward", travel === "forward" ? "<b>Only</b> this way" : "Only this way", heading)}
-               ${travelButton("backward", travel === "backward" ? "<b>Only</b> this way" : "Only this way", (heading + 180) % 360)}
-               ${travel ? travelButton("", "Either way", null) : ""}
-           </div>`
+        : `${travelButton("forward", "Only this way", heading)}
+           ${travelButton("backward", "Only this way", (heading + 180) % 360)}
+           ${travel ? travelButton("", "Either way", null) : ""}`
 
     popup = L.popup(e.latlng, {
-        content: `
-            <div class="btn-group text-center">
-                ${uTurnButton}
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-set-start">
-                    <img class="mb-1" src="/static/img/start.webp" width="24" alt="Start icon">
-                    <div>Set <b>START</b></div>
-                </button>
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-set-stop">
-                    <img class="mb-1" src="/static/img/finish.webp" width="24" alt="Finish icon">
-                    <div>Set <b>END</b></div>
-                </button>
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="ep-open-osm">
-                    <img class="mb-1" src="/static/img/brands/openstreetmap.webp" width="24" alt="OpenStreetMap logo">
-                    <div>Inspect</div>
-                </button>
-            </div>
-            ${travelButtons}`,
+        content: menuHtml(
+            "Way actions",
+            `${menuItem({ id: "ep-set-start", icon: "start", label: "Set as start of route", className: "is-start" })}
+             ${menuItem({ id: "ep-set-stop", icon: "sports_score", label: "Set as end of route", className: "is-end" })}
+             ${uTurnButton}
+             ${travelButtons}
+             ${menuDivider}
+             ${menuItem({ id: "ep-open-osm", icon: "open_in_new", label: "Inspect in OpenStreetMap" })}`,
+        ),
         closeButton: false,
-        className: "popup-sm",
-        maxWidth: 400,
+        className: "popup-menu",
+        minWidth: 224,
+        maxWidth: 320,
     }).openOn(map)
+
+    setMenuHeading(popup.getElement(), `way ${way.id.split("_")[0]}`)
 
     // scoped to this popup: a menu closed a moment ago is still fading out with the
     // same ids, and a document-wide lookup would wire up its buttons instead

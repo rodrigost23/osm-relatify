@@ -130,9 +130,6 @@
             </div>
         </header>
         <div class="inspector">
-            <div id="edit-errors" class="inspector-errors d-none"></div>
-            <div id="edit-warnings" class="inspector-warnings"></div>
-
             <div class="inspector-tabs" role="tablist" aria-label="Route sections">
                 <button type="button" class="inspector-tab" role="tab" id="tab-stops"
                     aria-controls="panel-stops" aria-selected="true">
@@ -187,6 +184,8 @@
             </div>
 
             <div class="inspector-footer actions">
+                <div id="edit-warnings" class="inspector-warnings"></div>
+                <div id="edit-errors" class="inspector-errors d-none"></div>
                 <button type="button" class="btn btn-primary btn-next w-100" disabled>Review &amp; upload</button>
             </div>
         </div>
@@ -200,7 +199,6 @@
             </button>
             <div class="view-header-text">
                 <h1>Review &amp; upload</h1>
-                <p>relation <span class="relation-id"></span></p>
             </div>
             <div class="view-header-actions">
                 <a class="btn btn-icon relation-url" target="_blank" rel="noopener"
@@ -209,23 +207,23 @@
                 </a>
             </div>
         </header>
-        <div class="body">
-            <div class="mb-2">
-                <label class="form-label small mb-1" for="submit-comment">Changeset comment</label>
-                <input type="text" class="form-control form-control-sm" id="submit-comment" maxlength="255">
+        <div class="review-body">
+            <div class="review-card">
+                <p class="review-card-title" id="submit-route-title"></p>
+                <p class="review-card-meta">relation <span class="relation-id"></span></p>
             </div>
-
-            <div class="actions">
-                <div class="mb-1">
-                    <button class="btn btn-primary btn-upload w-100">
-                        <img src="/static/img/brands/openstreetmap.webp" class="icon" alt="OpenStreetMap logo"
-                            height="22">
-                        Upload to OSM
-                    </button>
-                </div>
-                <div>
-                    <button class="btn btn-sm btn-secondary btn-download w-100">💾 Download .osc</button>
-                </div>
+        </div>
+        <div class="review-footer">
+            <div>
+                <label class="form-label" for="submit-comment">Changeset comment</label>
+                <textarea class="form-control" id="submit-comment" rows="3" maxlength="255"></textarea>
+            </div>
+            <div class="review-actions">
+                <button type="button" class="btn btn-download">
+                    <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                    Download .osc
+                </button>
+                <button type="button" class="btn btn-primary btn-upload">Upload to OSM</button>
             </div>
         </div>
     </div>

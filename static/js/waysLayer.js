@@ -1,6 +1,7 @@
 import { updateBusStopsVisibility } from "./busStopsLayer.js"
 import { downloadTrigger } from "./downloadTriggers.js"
 import { canvasRenderer, isImageryActive, map } from "./map.js"
+import { MAP, darken, routeColour } from "./mapStyle.js"
 import { showContextMenu, startWay, stopWay } from "./waysEndpoint.js"
 import { requestCalcBusRoute } from "./waysRoute.js"
 import {
@@ -166,12 +167,15 @@ function updateWaysVisibility() {
 const addWay = (way) => {
     if (idGroupMap.has(way.id)) return
 
-    // the dark grey of ways not in the route is lost on imagery, so they turn light there
+    // the grey of ways not in the route is lost on imagery, so they turn light there
     const imagery = isImageryActive()
-    const lineColor = way.member ? "orangered" : imagery ? "#f8f9fa" : "#444"
-    const lineHoverColor = way.member ? (imagery ? "#ffd8a8" : "darkred") : imagery ? "#fff" : "#000"
-    const lineWeight = way.member ? 7 : 5
+    const colour = routeColour()
+    const lineColor = way.member ? colour : imagery ? "#f8f9fa" : MAP.neutral
+    // a way the route does not use turns blue under the pointer, as a candidate
+    const lineHoverColor = way.member ? darken(colour, 0.75) : imagery ? "#fff" : MAP.candidate
+    const lineWeight = way.member ? 8 : 5
     const opacity = way.member ? 1 : imagery ? 0.7 : 0.55
+    const arrowColor = way.member ? darken(colour) : imagery ? "#fff" : MAP.neutral
 
     const line = L.polyline(way.latLngs, {
         renderer: canvasRenderer,
@@ -202,8 +206,8 @@ const addWay = (way) => {
             yawn: 40,
             stroke: false,
             fill: true,
-            fillColor: lineHoverColor,
-            fillOpacity: opacity,
+            fillColor: arrowColor,
+            fillOpacity: way.member ? 1 : 0.75,
         })
     }
 
@@ -230,7 +234,8 @@ const addWay = (way) => {
     const onMouseOverHandler = () => {
         line.setStyle({
             color: lineHoverColor,
-            weight: lineWeight + 2,
+            weight: way.member ? lineWeight + 2 : lineWeight,
+            opacity: way.member ? opacity : 0.85,
         })
     }
 
@@ -238,6 +243,7 @@ const addWay = (way) => {
         line.setStyle({
             color: lineColor,
             weight: lineWeight,
+            opacity: opacity,
         })
     }
 
@@ -294,13 +300,17 @@ const removeGroupFromLayers = (id) => {
 }
 
 // the colours are chosen when a way is drawn, so imagery coming or going draws them all again
-map.on("imagerychange", () => {
+function drawWaysAgain() {
     if (!waysData) return
 
     idGroupMap = new Map()
     waysLayer.clearLayers()
     updateWaysVisibility()
-})
+}
+
+map.on("imagerychange", drawWaysAgain)
+// the route is drawn in its colour tag
+document.addEventListener("routecolourchange", drawWaysAgain)
 
 function fitToBounds(bounds) {
     const southWest = L.latLng(bounds.minlat, bounds.minlon)

@@ -43,35 +43,178 @@
   height: 100%;
 }
 
-.popup-sm .leaflet-popup-content {
-  margin: 0;
+/* the map's popups are cards like the panel: white, 8px corners, a soft shadow, no tip */
+.leaflet-popup-content-wrapper {
+  border-radius: var(--rl-radius);
+  background: var(--rl-surface);
+  color: var(--rl-on-surface);
+  box-shadow: 0 12px 32px -6px rgba(15, 23, 42, .14), 0 0 0 1px rgba(15, 23, 42, .05);
 }
 
-.popup-sm .btn {
-  border-radius: 12px;
+.leaflet-popup-tip-container {
+  display: none;
 }
 
-.popup-sm .btn div {
-  line-height: 1;
+.leaflet-popup-content {
+  font-family: var(--bs-body-font-family);
+  font-size: .8125rem;
+  line-height: 20px;
 }
 
-.popup-sm .btn:not(:first-child) {
-  border-left: 1px solid #ddd;
+.leaflet-popup-close-button {
+  color: var(--rl-on-surface-variant) !important;
 }
 
+/* the right-click menus, after "Way actions" and "Stop and platform actions" */
+.popup-menu .leaflet-popup-content {
+  margin: 6px;
+}
+
+.map-menu {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-menu-heading {
+  padding: 6px 10px;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--rl-on-surface-variant);
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  line-height: 16px;
+}
+
+.map-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wl-gutter-sm);
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--bs-border-radius-sm);
+  background: transparent;
+  color: var(--rl-on-surface);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.map-menu-item:hover:not(:disabled),
+.map-menu-item:focus-visible {
+  background: var(--rl-surface-container);
+}
+
+.map-menu-item:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: -2px;
+}
+
+.map-menu-item:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.map-menu-label {
+  display: flex;
+  align-items: center;
+  gap: var(--wl-gutter-sm);
+}
+
+.map-menu-label .material-symbols-outlined,
+.map-menu-label > svg {
+  flex: none;
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--rl-primary);
+}
+
+.map-menu-item.is-start .material-symbols-outlined {
+  color: var(--rl-success);
+}
+
+.map-menu-item.is-end .material-symbols-outlined {
+  color: var(--rl-error);
+}
+
+.map-menu-item.is-warning {
+  background: color-mix(in srgb, var(--rl-warning-container) 70%, transparent);
+  color: var(--wl-on-warning-container);
+  font-weight: 600;
+}
+
+.map-menu-item.is-warning:hover:not(:disabled) {
+  background: var(--rl-warning-container);
+}
+
+.map-menu-item.is-warning .material-symbols-outlined {
+  color: inherit;
+}
+
+.map-menu-item.is-active {
+  color: var(--rl-primary);
+  font-weight: 600;
+}
+
+.map-menu-chip {
+  padding: 2px 6px;
+  border-radius: var(--bs-border-radius-sm);
+  background: var(--rl-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .12);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.map-menu-note {
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  color: var(--rl-on-surface-variant);
+}
+
+.map-menu-note.is-done {
+  color: var(--rl-success);
+}
+
+.map-menu-divider {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--rl-surface-container);
+}
+
+/* the forms the map opens: "Add a bus stop here" and "NaPTAN disagrees" */
 .popup-form .leaflet-popup-content {
-  margin: .6rem .7rem;
+  margin: var(--wl-gutter-md);
 }
 
 .new-stop-form label {
   display: block;
-  font-size: .85em;
-  margin-bottom: .45rem;
+  margin-bottom: var(--wl-gutter-sm);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.new-stop-form .form-control,
+.new-stop-form .form-select {
+  height: 36px;
+  margin-top: 4px;
+  font-size: .8125rem;
+}
+
+.new-stop-form .btn {
+  height: 32px;
 }
 
 .new-stop-title {
-  font-weight: bold;
-  margin-bottom: .4rem;
+  margin-bottom: var(--wl-gutter-sm);
+  font-family: var(--wl-font-display);
+  font-size: .8125rem;
+  font-weight: 600;
 }
 
 .new-stop-form .new-stop-check {
@@ -125,39 +268,28 @@
 }
 
 .new-stop-nearby {
-  font-size: .8em;
-  color: #664d03;
-  background: #fff3cd;
-  border-radius: 4px;
-  padding: .3rem .45rem;
-  margin-bottom: .5rem;
+  font-size: .75rem;
+  line-height: 16px;
+  color: var(--wl-on-warning-container);
+  background: color-mix(in srgb, var(--rl-warning-container) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--rl-warning) 25%, transparent);
+  border-radius: var(--bs-border-radius);
+  padding: 6px var(--wl-gutter-sm);
+  margin-bottom: var(--wl-gutter-sm);
 }
 
 .new-stop-naptan {
-  font-size: .8em;
-  color: #2b3a4a;
-  background: #e7eef5;
-  border-radius: 4px;
-  padding: .3rem .45rem;
-  margin-bottom: .5rem;
-}
-
-.bus-stop-icon > div {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  font-size: .75rem;
+  line-height: 16px;
+  color: var(--rl-on-surface-variant);
+  margin-bottom: var(--wl-gutter-sm);
 }
 
 /* hovering a platform or its stop picks the pair out */
-.bus-stop-icon.bus-stop-highlight > div {
+.bus-stop-icon.bus-stop-highlight > div,
+.bus-stop-icon.bus-stop-highlight > svg {
   outline: 3px solid #ffc107;
   outline-offset: 2px;
-}
-
-/* a NaPTAN stop that OSM does not have yet */
-.naptan-stop-icon {
-  filter: grayscale(1) contrast(.8);
-  outline: 2px dashed #6c7a89;
-  outline-offset: 1px;
-  border-radius: 50%;
 }
 
 /* a stop in OSM that NaPTAN tags will be added to on upload */
@@ -199,34 +331,75 @@
   filter: drop-shadow(0 0 3px #dc3545) drop-shadow(0 0 3px #dc3545);
 }
 
+/* one tag: warning-tinted until decided, then plain */
 .naptan-diff {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: .3rem;
-  margin-bottom: .6rem;
+  gap: 6px;
+  margin-bottom: var(--wl-gutter-sm);
+  padding: var(--wl-gutter-sm);
+  border: 1px solid color-mix(in srgb, var(--rl-warning) 25%, transparent);
+  border-radius: var(--bs-border-radius);
+  background: color-mix(in srgb, var(--rl-warning-container) 60%, transparent);
+}
+
+.naptan-diff.is-decided {
+  border-color: color-mix(in srgb, var(--rl-outline) 30%, transparent);
+  background: var(--rl-surface-low);
 }
 
 .naptan-diff-key {
   grid-column: 1 / -1;
-  font-family: monospace;
-  font-size: .8em;
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  font-weight: 500;
+  color: var(--rl-on-surface-variant);
   word-break: break-word;
+}
+
+.naptan-diff:not(.is-decided) .naptan-diff-key {
+  color: var(--wl-on-warning-container);
 }
 
 .naptan-diff-choice {
+  min-width: 0;
+  padding: 6px var(--wl-gutter-sm);
+  border: 1px solid var(--rl-outline-variant);
+  border-radius: var(--bs-border-radius);
+  background: var(--rl-surface);
+  color: var(--rl-on-surface);
   text-align: left;
-  line-height: 1.2;
-  padding: .25rem .4rem;
+  line-height: 16px;
+}
+
+.naptan-diff-choice:hover {
+  background: var(--rl-surface-low);
+}
+
+.naptan-diff-choice:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: 1px;
+}
+
+.naptan-diff-choice.is-chosen,
+.naptan-diff-choice.is-chosen:hover {
+  border-color: transparent;
+  background: var(--rl-primary);
+  color: var(--wl-on-primary);
 }
 
 .naptan-diff-side {
-  font-size: .7em;
-  opacity: .75;
+  font-size: .75rem;
+  font-weight: 600;
+  opacity: .85;
 }
 
 .naptan-diff-value {
-  font-size: .8em;
-  word-break: break-word;
+  font-size: .75rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* a stop that exists only in the browser until upload */
@@ -1473,7 +1646,8 @@ button.error-bar-main:focus-visible {
 
 /* The route editor is a column that fits the panel: the header, the errors and the tabs stay
    where they are, the open tab scrolls, and the upload button stays at the foot. */
-#menu:has(#view-edit:not(.d-none)) {
+#menu:has(#view-edit:not(.d-none)),
+#menu:has(#view-submit:not(.d-none)) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1486,8 +1660,101 @@ button.error-bar-main:focus-visible {
   min-height: 0;
 }
 
-#view-edit > .view-header {
+#view-edit > .view-header,
+#view-submit > .view-header {
   flex: none;
+}
+
+/* Review & upload: what is being uploaded above, the changeset's comment and the two ways
+   out pinned below it */
+#view-submit:not(.d-none) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.review-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--wl-gutter-md) var(--wl-gutter-lg);
+}
+
+.review-card-title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.review-card-meta {
+  margin: 0;
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  line-height: 16px;
+  color: var(--rl-on-surface-variant);
+}
+
+.review-footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--wl-gutter-sm);
+  padding: var(--wl-gutter-md) var(--wl-gutter-lg);
+  border-top: 1px solid var(--rl-outline-variant);
+  background: var(--rl-surface);
+}
+
+.review-footer .form-label {
+  margin-bottom: 4px;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.review-footer textarea {
+  resize: none;
+  line-height: 1.35;
+}
+
+.review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wl-gutter-sm);
+  padding-top: 4px;
+}
+
+.review-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--wl-gutter-sm);
+  height: 36px;
+  padding: 0 16px;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+/* the quiet one: white with a hairline, its icon in the muted colour */
+.review-actions .btn-download {
+  padding: 0 12px;
+  border: 1px solid var(--rl-outline-variant);
+  background: var(--rl-surface);
+  color: var(--rl-on-surface);
+}
+
+.review-actions .btn-download:hover:not(:disabled) {
+  background: var(--rl-surface-low);
+}
+
+.review-actions .btn-download .material-symbols-outlined {
+  font-size: 18px;
+  color: var(--rl-on-surface-variant);
 }
 
 #view-edit .inspector {
@@ -1497,14 +1764,18 @@ button.error-bar-main:focus-visible {
   min-height: 0;
 }
 
-#view-edit .inspector-errors,
 #view-edit .inspector-tabs,
 #view-edit .inspector-footer {
   flex: none;
 }
 
-#view-edit .inspector-warnings {
-  flex: none;
+/* the warnings and the error bar sit in the footer, just above the button they can block */
+.inspector-footer .inspector-warnings:not(:empty),
+.inspector-footer .inspector-errors {
+  padding: 0 0 var(--wl-gutter-sm);
+}
+
+.inspector-footer .inspector-warnings {
   max-height: 25vh;
   overflow-y: auto;
 }

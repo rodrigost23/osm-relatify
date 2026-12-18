@@ -15,11 +15,11 @@ export function processRouteAntPath(route) {
     antPath = L.polyline
         .antPath(route.latLngs, {
             delay: 3500,
-            weight: 4,
-            dashArray: [22, 20],
+            weight: 2.5,
+            dashArray: [12, 20],
             color: "transparent",
             pulseColor: "#ffffff",
-            opacity: 0.75,
+            opacity: 0.72,
             interactive: false,
         })
         .addTo(map)

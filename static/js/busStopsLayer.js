@@ -20,6 +20,7 @@ import {
     updateNewStop,
 } from "./busStopsNew.js"
 import { map } from "./map.js"
+import { BUS_PATH, MAP, routeColour } from "./mapStyle.js"
 import {
     addPlatformFill,
     addTagAddition,
@@ -331,6 +332,11 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && pendingPair) setPendingPair(null)
 })
 
+// stops on the road are ringed in the route's colour
+document.addEventListener("routecolourchange", () => {
+    if (busStopData && waysRBush) updateBusStopsVisibility()
+})
+
 // What a stop position on its own can do: be paired with a platform. A platform is paired
 // from its own "Stop position" menu instead; see stopPositionAction. A stop position still
 // to be created belongs to its platform until the mapper takes it back, so it is left alone.
@@ -448,24 +454,47 @@ const setMemberState = (i, member) => {
     onBusStopDataChanged()
 }
 
-// platforms: rounded square with a bus shelter (roof, two posts, bench)
-// stops: circle with a dot (the spot on the road where the bus halts)
-// green = route member, grey = not a member
+// platforms: a round bus marker, solid blue with a white rim when the route calls there and
+// dashed grey on white when it does not
+// stops: a small white circle on the road, ringed in the route's colour when in the route
+// and in grey when not
 // className goes on the marker itself, which is where the NaPTAN state styles hang
 function createBusStopIcon(role, member, className = "bus-stop-icon") {
     const isPlatform = role === "platform"
-    const size = isPlatform ? (member ? 30 : 28) : member ? 24 : 22
-    const color = member ? "#198754" : "#6c757d"
-    const radius = isPlatform ? "6px" : "50%"
-    const glyphSize = size - 8
 
-    const glyph = isPlatform
-        ? `<rect x="3" y="3" width="18" height="3" rx="1" fill="${color}"/><rect x="4.5" y="6" width="2.5" height="15" fill="${color}"/><rect x="17" y="6" width="2.5" height="15" fill="${color}"/><rect x="8" y="13" width="8" height="2.5" rx="1" fill="${color}"/>`
-        : `<circle cx="12" cy="12" r="6" fill="${color}"/>`
+    if (!isPlatform) {
+        const size = 17
+        const ring = member ? `2.5px solid ${routeColour()}` : `2px solid ${MAP.neutral}`
+
+        return L.divIcon({
+            className: className,
+            html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;background:#fff;border:${ring};border-radius:50%"></div>`,
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+        })
+    }
+
+    const size = 24
+
+    // One thin dashed ring, drawn as a stroke so its dashes are even; a CSS dashed border
+    // on a circle comes out as a ring of blobs.
+    if (!member) {
+        return L.divIcon({
+            className: className,
+            html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><circle cx="12" cy="12" r="11" fill="#fff" stroke="${MAP.neutral}" stroke-width="1.5" stroke-dasharray="4 3"/><path transform="translate(5 5) scale(.5833)" fill="${MAP.neutral}" d="${BUS_PATH}"/></svg>`,
+            iconSize: [size, size],
+            iconAnchor: [size / 2, size / 2],
+        })
+    }
+
+    const glyph = "#fff"
+    const style = member
+        ? `background:${MAP.selected};border:2px solid #fff`
+        : `background:#fff;border:2px dashed ${MAP.neutral}`
 
     return L.divIcon({
         className: className,
-        html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;background:#fff;border:3px solid ${color};border-radius:${radius}"><svg viewBox="0 0 24 24" width="${glyphSize}" height="${glyphSize}">${glyph}</svg></div>`,
+        html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:50%;${style}"><svg viewBox="0 0 24 24" width="14" height="14" fill="${glyph}"><path d="${BUS_PATH}"/></svg></div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2],
     })
@@ -519,6 +548,7 @@ function addBusStopToLayer(i, stop, name, role) {
         stop.latLng,
         className,
         tooltip,
+        role === "stop" && stop.member && routeColour(),
         newStopPosition && [newStopPosition.latLng, newStopPosition.name],
         pairedStop && [pairedStop.latLng, pairedStop.member],
     ])
@@ -526,7 +556,6 @@ function addBusStopToLayer(i, stop, name, role) {
     drawStop(stop, stop.member ? activeBusStopsLayer : inactiveBusStopsLayer, signature, (group) => {
         const marker = L.marker(stop.latLng, {
             icon: createBusStopIcon(role, stop.member, className),
-            opacity: stop.member ? 1 : 0.8,
         }).addTo(group)
 
         marker.bindTooltip(tooltip, {
@@ -1395,27 +1424,30 @@ function addStopPositionToLayer(platformLatLng, node, layer) {
     return drawStopPosition(
         platformLatLng,
         node.latLng,
-        "#e0a800",
+        { radius: 6.5, weight: 2.5, color: MAP.queued, fillColor: MAP.queuedFill, dashArray: "3 2" },
         `${escapeHtml(node.name)} <i>(new stop position)</i>`,
         layer,
     )
 }
 
-// the stop OSM already has for a platform: green when the route calls here, grey when not
+// the stop OSM already has for a platform: bigger and blue when the route calls here, the
+// small grey circle of any other stop position when not
 function addExistingStopToLayer(platformLatLng, stop, name, layer) {
-    const color = stop.member ? "#198754" : "#6c757d"
+    const style = stop.member
+        ? { radius: 8, weight: 3, color: MAP.selected }
+        : { radius: 6, weight: 2, color: MAP.neutral }
 
-    return drawStopPosition(platformLatLng, stop.latLng, color, `${escapeHtml(name)} <i>(stop position)</i>`, layer)
+    return drawStopPosition(platformLatLng, stop.latLng, style, `${escapeHtml(name)} <i>(stop position)</i>`, layer)
 }
 
-function drawStopPosition(platformLatLng, latLng, color, tooltip, layer) {
+function drawStopPosition(platformLatLng, latLng, style, tooltip, layer) {
+    const { color } = style
+
     const circle = L.circleMarker(latLng, {
-        radius: 5,
-        weight: 2,
-        color: color,
         fillColor: "#fff",
         fillOpacity: 1,
         className: "bus-stop-circle",
+        ...style,
     }).addTo(layer)
 
     circle.bindTooltip(tooltip, {
@@ -1423,10 +1455,11 @@ function drawStopPosition(platformLatLng, latLng, color, tooltip, layer) {
         offset: [0, -8],
     })
 
+    // the tether between a platform and its stop position
     const line = L.polyline([platformLatLng, latLng], {
         color: color,
-        weight: 2,
-        dashArray: "3 3",
+        weight: 1.5,
+        dashArray: "3 2",
         interactive: false,
     }).addTo(layer)
 

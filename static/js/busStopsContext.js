@@ -1,5 +1,6 @@
 import { map, openInOpenStreetMap } from "./map.js"
 import { createTagEditor } from "./tagEditor.js"
+import { menuChip, menuDivider, menuHtml, menuItem, menuNote, setMenuHeading } from "./mapMenu.js"
 
 let popup = null
 
@@ -9,65 +10,6 @@ export function clearBusStopsPopup() {
         popup = null
     }
 }
-
-const TAGS_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/>
-        <circle cx="8" cy="8" r="1.5"/>
-    </svg>`
-
-const AREA_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="4 3"/>
-        <circle cx="9" cy="9" r="1.6"/>
-        <circle cx="15" cy="15" r="1.6"/>
-    </svg>`
-
-const DIFFERS_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 3v18"/>
-        <path d="M3 8h6"/>
-        <path d="M15 8h6"/>
-        <path d="M3 16h6"/>
-        <path d="M15 16h6"/>
-    </svg>`
-
-const ROAD_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M4 21 8 3"/>
-        <path d="M20 21 16 3"/>
-        <path d="M12 6v3"/>
-        <path d="M12 13v3"/>
-    </svg>`
-
-const EDIT_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 20h9"/>
-        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>
-    </svg>`
-
-const PAIR_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/>
-        <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>
-    </svg>`
-
-const LIST_ICON = `
-    <svg class="mb-1" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <line x1="9" y1="6" x2="20" y2="6"/>
-        <line x1="9" y1="12" x2="20" y2="12"/>
-        <line x1="9" y1="18" x2="20" y2="18"/>
-        <circle cx="4.5" cy="6" r="1"/>
-        <circle cx="4.5" cy="12" r="1"/>
-        <circle cx="4.5" cy="18" r="1"/>
-    </svg>`
 
 // `platformTags`, when given, is { label, added, onClick } for filling in the tags every
 // bus stop platform should carry.
@@ -93,89 +35,80 @@ export function showContextMenu(
 ) {
     clearBusStopsPopup()
 
+    // a state a row carries beyond its action: queued, added or edited
+    const done = (on, text) => (on ? menuNote(`✓ ${text}`, "is-done") : "")
+
     const pairingButtons = pairing
-        .map(
-            (action, index) =>
-                `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" data-pair="${index}">
-                    ${PAIR_ICON}
-                    <div>${action.label}</div>
-                </button>`,
+        .map((action, index) =>
+            menuItem({ icon: "link", label: action.label, attrs: `data-pair="${index}"` }),
         )
         .join("")
 
     const platformTagsButton = platformTags
-        ? `<button class="btn btn-sm ${platformTags.added ? "btn-info" : "btn-light"}
-                       d-flex flex-column align-items-center" id="bs-platform-tags">
-               ${TAGS_ICON}
-               <div>${platformTags.label}</div>
-           </button>`
+        ? menuItem({
+              id: "bs-platform-tags",
+              icon: "local_offer",
+              label: platformTags.label,
+              trailing: done(platformTags.added, "Added"),
+          })
         : ""
 
     const naptanTagsButton = naptanTags
-        ? `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-naptan-tags">
-               ${TAGS_ICON}
-               <div>${naptanTags.label}</div>
-           </button>`
+        ? menuItem({ id: "bs-naptan-tags", icon: "sell", label: naptanTags.label })
         : ""
 
     const differencesButton = naptanDifferences
-        ? `<button class="btn btn-sm ${naptanDifferences.undecided ? "btn-warning" : "btn-light"} d-flex flex-column align-items-center" id="bs-naptan-differs">
-               ${DIFFERS_ICON}
-               <div>${naptanDifferences.label}</div>
-           </button>`
+        ? menuItem({
+              id: "bs-naptan-differs",
+              icon: "compare_arrows",
+              label: naptanDifferences.label,
+              className: naptanDifferences.undecided ? "is-warning" : "",
+              trailing: naptanDifferences.undecided ? menuChip("Decide") : "",
+          })
         : ""
 
     const stopAreaButton = stopArea
-        ? `<button class="btn btn-sm ${stopArea.queued ? "btn-info" : "btn-light"}
-                       d-flex flex-column align-items-center" id="bs-stop-area">
-               ${AREA_ICON}
-               <div>${stopArea.label}</div>
-           </button>`
+        ? menuItem({ id: "bs-stop-area", icon: "hub", label: stopArea.label, trailing: done(stopArea.queued, "Queued") })
         : ""
 
     const stopPositionButton = stopPosition
-        ? `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-stop-position">
-               ${ROAD_ICON}
-               <div>${stopPosition.label}</div>
-           </button>`
-        : ""
-
-    const viewTagsButton = onViewTags
-        ? `<button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-view-tags">
-               ${LIST_ICON}
-               <div>Tags</div>
-           </button>`
+        ? menuItem({ id: "bs-stop-position", icon: "add_road", label: stopPosition.label })
         : ""
 
     const editButton = editStop
-        ? `<button class="btn btn-sm ${editStop.edited ? "btn-info" : "btn-light"}
-                       d-flex flex-column align-items-center" id="bs-edit-stop">
-               ${EDIT_ICON}
-               <div>${editStop.label}</div>
-           </button>`
+        ? menuItem({
+              id: "bs-edit-stop",
+              icon: "edit",
+              label: editStop.label,
+              trailing: done(editStop.edited, "Edited"),
+          })
+        : ""
+
+    const viewTagsButton = onViewTags
+        ? menuItem({ id: "bs-view-tags", icon: "list_alt", label: "View all tags" })
         : ""
 
     popup = L.popup(e.latlng, {
-        content: `
-            <div class="btn-group text-center">
-                ${differencesButton}
-                ${naptanTagsButton}
-                ${platformTagsButton}
-                ${stopPositionButton}
-                ${pairingButtons}
-                ${stopAreaButton}
-                ${editButton}
-                ${viewTagsButton}
-                <button class="btn btn-sm btn-light d-flex flex-column align-items-center" id="bs-open-osm">
-                    <img class="mb-1" src="/static/img/brands/openstreetmap.webp" width="24" alt="OpenStreetMap logo">
-                    <div>Inspect</div>
-                </button>
-            </div>`,
+        content: menuHtml(
+            "Stop and platform actions",
+            `${differencesButton}
+             ${naptanTagsButton}
+             ${platformTagsButton}
+             ${stopPositionButton}
+             ${pairingButtons}
+             ${stopAreaButton}
+             ${menuDivider}
+             ${editButton}
+             ${viewTagsButton}
+             ${menuItem({ id: "bs-open-osm", icon: "open_in_new", label: "Inspect in OpenStreetMap" })}`,
+        ),
         closeButton: false,
-        className: "popup-sm",
-        // wide enough for every button a stop can offer at once
-        maxWidth: 640,
+        className: "popup-menu",
+        minWidth: 224,
+        maxWidth: 320,
     }).openOn(map)
+
+    setMenuHeading(popup.getElement(), `${stop.name || "Stop"} · ${stop.type} ${stop.id.split("_")[0]}`)
 
     // scoped to this popup, as one closed a moment ago may still be fading out
     const openOsmButton = popup.getElement().querySelector("#bs-open-osm")
@@ -722,7 +655,7 @@ export function showNaptanDifferencesForm(latlng, { rows, onDecide }) {
 
         for (const row of rows) {
             const element = document.createElement("div")
-            element.className = "naptan-diff"
+            element.className = `naptan-diff ${row.decision ? "is-decided" : ""}`
 
             const key = document.createElement("div")
             key.className = "naptan-diff-key"
@@ -736,9 +669,7 @@ export function showNaptanDifferencesForm(latlng, { rows, onDecide }) {
             ]) {
                 const button = document.createElement("button")
                 button.type = "button"
-                button.className = `btn btn-sm naptan-diff-choice ${
-                    row.decision === side ? "btn-primary" : "btn-outline-secondary"
-                }`
+                button.className = `naptan-diff-choice ${row.decision === side ? "is-chosen" : ""}`
                 button.setAttribute("aria-pressed", row.decision === side ? "true" : "false")
 
                 const heading = document.createElement("div")

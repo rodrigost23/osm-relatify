@@ -49,6 +49,8 @@ export const setTagsChangedHandler = (handler) => {
     onTagsChanged = handler
 }
 
+let lastColour = null
+
 const editor = createTagEditor({
     tableBody: document.getElementById("edit-tags"),
     toggleButton: document.getElementById("edit-tags-toggle"),
@@ -61,6 +63,12 @@ const editor = createTagEditor({
     onChange: (tags) => {
         relationTags = tags
         if (tags !== null) onTagsChanged(tags)
+
+        // the route is drawn in its colour tag, so the map draws it again when that changes
+        if ((tags?.colour ?? null) !== lastColour) {
+            lastColour = tags?.colour ?? null
+            document.dispatchEvent(new Event("routecolourchange"))
+        }
     },
     // read through a wrapper rather than passed by reference, so the handler menu.js
     // registers later is the one that gets called
