@@ -17,9 +17,25 @@ export const MAP = {
 // has always drawn it in.
 const FALLBACK_ROUTE_COLOUR = "#ff4500"
 
-export function routeColour() {
+// the colour tag when it is one the map can draw, otherwise null
+export function routeColourTag() {
     const colour = relationTags?.colour?.trim()
-    return /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.test(colour ?? "") ? colour : FALLBACK_ROUTE_COLOUR
+    return /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.test(colour ?? "") ? colour : null
+}
+
+export const routeColour = () => routeColourTag() ?? FALLBACK_ROUTE_COLOUR
+
+// Platforms in the route follow the route's colour too; without one they keep the accent blue.
+export const platformColour = () => routeColourTag() ?? MAP.selected
+
+// black or white, whichever reads on a fill of this colour
+export function readableOnColour(colour) {
+    let hex = /^#([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(colour)?.[1]
+    if (!hex) return "#fff"
+    if (hex.length === 3) hex = [...hex].map((c) => c + c).join("")
+
+    const [r, g, b] = [0, 2, 4].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+    return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#0f172a" : "#fff"
 }
 
 // A deeper shade of a hex colour, for the arrowheads along the route.

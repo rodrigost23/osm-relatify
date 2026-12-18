@@ -171,8 +171,8 @@ const addWay = (way) => {
     const imagery = isImageryActive()
     const colour = routeColour()
     const lineColor = way.member ? colour : imagery ? "#f8f9fa" : MAP.neutral
-    // a way the route does not use turns blue under the pointer, as a candidate
-    const lineHoverColor = way.member ? darken(colour, 0.75) : imagery ? "#fff" : MAP.candidate
+    // a way the route does not use takes the route's colour under the pointer, as a candidate
+    const lineHoverColor = way.member ? darken(colour, 0.75) : imagery ? "#fff" : colour
     const lineWeight = way.member ? 8 : 5
     const opacity = way.member ? 1 : imagery ? 0.7 : 0.55
     const arrowColor = way.member ? darken(colour) : imagery ? "#fff" : MAP.neutral

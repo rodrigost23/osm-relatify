@@ -69,6 +69,8 @@ function setStartMarker(way) {
         startMarker = L.marker(way.midpoint, {
             icon: createEndpointIcon("start", MAP.start),
             interactive: false,
+            // in front of the unselected stops, as the selected ones are
+            pane: "selectedStops",
         }).addTo(map)
     }
 
@@ -87,6 +89,7 @@ function setStopMarker(way) {
         stopMarker = L.marker(way.midpoint, {
             icon: createEndpointIcon("sports_score", MAP.end),
             interactive: false,
+            pane: "selectedStops",
         }).addTo(map)
     }
 

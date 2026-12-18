@@ -20,7 +20,7 @@ import {
     updateNewStop,
 } from "./busStopsNew.js"
 import { map } from "./map.js"
-import { BUS_PATH, MAP, routeColour } from "./mapStyle.js"
+import { BUS_PATH, MAP, platformColour, readableOnColour, routeColour } from "./mapStyle.js"
 import {
     addPlatformFill,
     addTagAddition,
@@ -94,9 +94,25 @@ let stopAreaReach = 300
 
 const stopKey = (stop) => `${stop.type},${stop.id}`
 
+// Selected stops sit in a pane above the unselected ones, so a stop in the route is never
+// covered by one that is not, whatever order they were drawn in.
+map.createPane("unselectedStops").style.zIndex = 610
+map.createPane("selectedStops").style.zIndex = 620
+
 const naptanStopsLayer = L.layerGroup().addTo(map)
 const inactiveBusStopsLayer = L.layerGroup().addTo(map)
 const activeBusStopsLayer = L.layerGroup().addTo(map)
+
+// Unselected stops are only drawn at zoom 14 and above, where they stop being clutter.
+const UNSELECTED_STOPS_MIN_ZOOM = 14
+
+function syncUnselectedStopsVisibility() {
+    const visible = map.getZoom() >= UNSELECTED_STOPS_MIN_ZOOM
+    if (visible && !map.hasLayer(inactiveBusStopsLayer)) inactiveBusStopsLayer.addTo(map)
+    if (!visible && map.hasLayer(inactiveBusStopsLayer)) inactiveBusStopsLayer.removeFrom(map)
+}
+
+map.on("zoomend", syncUnselectedStopsVisibility)
 
 // the radius bus_collection_builder.py groups stops within (BUS_COLLECTION_SEARCH_AREA);
 // a new stop closer than this to another is most likely a duplicate of it
@@ -243,6 +259,7 @@ function drawStop(key, parent, signature, draw) {
 
 export function updateBusStopsVisibility() {
     seenStops = new Set()
+    syncUnselectedStopsVisibility()
 
     if (busStopData && waysRBush) {
         addNaptanStopsToLayer()
@@ -468,7 +485,7 @@ function createBusStopIcon(role, member, className = "bus-stop-icon") {
 
         return L.divIcon({
             className: className,
-            html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;background:#fff;border:${ring};border-radius:50%"></div>`,
+            html: `<div style="width:${size}px;height:${size}px;box-sizing:border-box;background:${member ? "#fff" : "rgba(255,255,255,.85)"};border:${ring};border-radius:50%"></div>`,
             iconSize: [size, size],
             iconAnchor: [size / 2, size / 2],
         })
@@ -481,16 +498,15 @@ function createBusStopIcon(role, member, className = "bus-stop-icon") {
     if (!member) {
         return L.divIcon({
             className: className,
-            html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><circle cx="12" cy="12" r="11" fill="#fff" stroke="${MAP.neutral}" stroke-width="1.5" stroke-dasharray="4 3"/><path transform="translate(5 5) scale(.5833)" fill="${MAP.neutral}" d="${BUS_PATH}"/></svg>`,
+            html: `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><circle cx="12" cy="12" r="11" fill="#fff" fill-opacity=".85" stroke="${MAP.neutral}" stroke-width="1.5" stroke-dasharray="4 3"/><path transform="translate(5 5) scale(.5833)" fill="${MAP.neutral}" d="${BUS_PATH}"/></svg>`,
             iconSize: [size, size],
             iconAnchor: [size / 2, size / 2],
         })
     }
 
-    const glyph = "#fff"
-    const style = member
-        ? `background:${MAP.selected};border:2px solid #fff`
-        : `background:#fff;border:2px dashed ${MAP.neutral}`
+    const fill = platformColour()
+    const glyph = readableOnColour(fill)
+    const style = `background:${fill};border:2px solid #fff`
 
     return L.divIcon({
         className: className,
@@ -548,7 +564,7 @@ function addBusStopToLayer(i, stop, name, role) {
         stop.latLng,
         className,
         tooltip,
-        role === "stop" && stop.member && routeColour(),
+        stop.member && (role === "stop" ? routeColour() : platformColour()),
         newStopPosition && [newStopPosition.latLng, newStopPosition.name],
         pairedStop && [pairedStop.latLng, pairedStop.member],
     ])
@@ -556,6 +572,7 @@ function addBusStopToLayer(i, stop, name, role) {
     drawStop(stop, stop.member ? activeBusStopsLayer : inactiveBusStopsLayer, signature, (group) => {
         const marker = L.marker(stop.latLng, {
             icon: createBusStopIcon(role, stop.member, className),
+            pane: stop.member ? "selectedStops" : "unselectedStops",
         }).addTo(group)
 
         marker.bindTooltip(tooltip, {
@@ -1351,6 +1368,7 @@ function addNaptanStopsToLayer() {
         drawStop(naptanStop, naptanStopsLayer, "", (group) => {
             const marker = L.marker(naptanStop.latLng, {
                 icon: createBusStopIcon("platform", false, "bus-stop-icon naptan-stop-icon"),
+                pane: "unselectedStops",
             }).addTo(group)
 
             const indicator = naptanStop.indicator ? ` <i>${escapeHtml(naptanStop.indicator)}</i>` : ""
@@ -1394,6 +1412,7 @@ function addNewStopToLayer(stop) {
     drawStop(stop, activeBusStopsLayer, signature, (group) => {
         const marker = L.marker(stop.latLng, {
             icon: createBusStopIcon("platform", true, "bus-stop-icon bus-stop-new"),
+            pane: "selectedStops",
             draggable: true,
             autoPan: true,
         }).addTo(group)
