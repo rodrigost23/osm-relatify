@@ -1,5 +1,6 @@
 {% extends '_base.jinja2' %}
 {% import '_account_chip.jinja2' as account_chip with context %}
+{% import '_licenses_modal.jinja2' as licenses_modal with context %}
 {% import '_menu.jinja2' as menu with context %}
 {% block body %}
 
@@ -8,6 +9,10 @@
   {{ menu.render() }}
   {{ account_chip.render() }}
 </div>
+
+{# outside the wrapper, which is fixed and so a stacking context of its own: inside it the
+   modal would sit under Bootstrap's backdrop, which is added to the body #}
+{{ licenses_modal.render() }}
 
 <script src="/static/leaflet/leaflet.js"></script>
 <script src="/static/leaflet/leaflet.geometryutil.min.js"></script>

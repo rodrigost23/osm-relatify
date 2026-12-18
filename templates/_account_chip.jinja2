@@ -1,4 +1,3 @@
-{% import '_licenses_modal.jinja2' as licenses_modal with context %}
 {% macro render() %}
 {# The account status and everything the old navbar held, as one floating pill over the map. #}
 <div class="account-chip dropdown">
@@ -15,7 +14,7 @@
         {% else %}
         <span class="account-chip-dot" aria-hidden="true"></span>
         {% endif %}
-        <span class="account-chip-name">@{{ user.display_name }}</span>
+        <span class="account-chip-name">{{ user.display_name }}</span>
         <span class="account-chip-update" title="A newer version is available" aria-hidden="true"></span>
         <span class="account-chip-caret material-symbols-outlined" aria-hidden="true">expand_more</span>
     </button>
@@ -27,6 +26,9 @@
                 <a class="account-chip-title" href="/">Relatify</a>
                 <div class="account-chip-sub">
                     by
+                    <a class="link-dark link-offset-1 link-underline-opacity-25 link-underline-opacity-75-hover"
+                        href="https://github.com/rodrigost23" target="_blank">Rodrigo Tavares</a>,
+                    forked from
                     <a class="link-dark link-offset-1 link-underline-opacity-25 link-underline-opacity-75-hover"
                         href="https://github.com/ryan-bush" target="_blank">Ryan Bush</a>,
                     forked from
@@ -55,12 +57,12 @@
             Your OpenStreetMap profile
         </a>
         <button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#licenses-modal">Licenses</button>
-        <a class="dropdown-item" href="https://github.com/ryan-bush/osm-relatify" target="_blank">Contact</a>
-        <a class="dropdown-item" href="https://github.com/ryan-bush/osm-relatify/wiki" target="_blank">Help &amp; docs</a>
-        <a class="dropdown-item" href="https://github.com/ryan-bush/osm-relatify/issues" target="_blank">Bug report</a>
+        <a class="dropdown-item" href="https://github.com/rodrigost23/osm-relatify" target="_blank">Contact</a>
+        <a class="dropdown-item" href="https://github.com/rodrigost23/osm-relatify/wiki" target="_blank">Help &amp; docs</a>
+        <a class="dropdown-item" href="https://github.com/rodrigost23/osm-relatify/issues" target="_blank">Bug report</a>
         {% if app_version %}
         <a id="app-version" class="dropdown-item"
-            href="https://github.com/ryan-bush/osm-relatify/releases" target="_blank"
+            href="https://github.com/rodrigost23/osm-relatify/releases" target="_blank"
             title="Running version {{ app_version }}">{{ app_version }}</a>
         {% endif %}
         <div class="dropdown-divider"></div>
@@ -69,5 +71,4 @@
         </form>
     </div>
 </div>
-{{ licenses_modal.render() }}
 {% endmacro %}

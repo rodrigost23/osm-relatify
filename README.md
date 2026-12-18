@@ -8,7 +8,8 @@ OpenStreetMap public transport made easy.
 
 ## About this fork
 
-This is a fork of [Zaczero/osm-relatify](https://github.com/Zaczero/osm-relatify)
+This is a fork of [ryan-bush/osm-relatify](https://github.com/ryan-bush/osm-relatify)
+by Ryan Bush, which is itself a fork of [Zaczero/osm-relatify](https://github.com/Zaczero/osm-relatify)
 by Kamil Monicz, whose work the whole application is built on.
 
 Upstream development has stalled — the last commit there is from January 2026 —
@@ -27,7 +28,7 @@ Not yet. For now this fork is run locally — see [running it locally](#running-
 which takes a few minutes.
 
 If enough people would rather click a link than run a server,
-[open an issue](https://github.com/ryan-bush/osm-relatify/issues) and say so.
+[open an issue](https://github.com/rodrigost23/osm-relatify/issues) and say so.
 Hosting a public instance is straightforward and I am happy to do it once there is
 demand for it.
 
