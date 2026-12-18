@@ -98,13 +98,16 @@ const relationIdInput = loadRelationForm.querySelector(
     "input[name=relation-id]",
 )
 const createRelationForm = document.getElementById("create-relation-form")
-const createRelationBtn = createRelationForm.querySelector(
-    "button[type=submit]",
-)
-const createRouteType = document.getElementById("create-route-type")
+const createRelationBtn = createRelationForm.querySelector(".btn-create")
+const routeTypeItems = createRelationForm.querySelectorAll("[data-route-type]")
+// the menu sits in a scrolling panel, so it must not be clipped by it
+new bootstrap.Dropdown(createRelationBtn, {
+    popperConfig: (config) => ({ ...config, strategy: "fixed" }),
+})
 const duplicateRelationForm = document.getElementById("duplicate-relation-form")
 const duplicateRelationBtn = duplicateRelationForm.querySelector("button[type=submit]")
-const duplicateIdInput = duplicateRelationForm.querySelector("input[name=duplicate-id]")
+// a duplicate starts from the id typed in the one field at the top of the panel
+const duplicateIdInput = relationIdInput
 const relationIdElements = document.querySelectorAll(".view .relation-id")
 const relationUrlElements = document.querySelectorAll(".view .relation-url")
 const editingLabel = document.querySelector("#view-edit .editing-label")
@@ -142,6 +145,7 @@ setRecalcHandler(() => requestCalcBusRoute())
 // can also be the only change there is, which decides whether the route can be uploaded.
 setTagsChangedHandler((tags) => {
     noteRouteTags(tags)
+    updateRouteHeader()
     if (routeData !== null) processRouteWarnings(routeData)
 })
 
@@ -162,10 +166,49 @@ setUnmatchedChangedHandler(() => {
 
 let activeView = "load"
 
+const MODE_LABELS = { bus: "Bus", tram: "Tram", trolleybus: "Trolleybus" }
+const routeBadge = document.querySelector("#view-edit .line-badge")
+const routeModeLabel = document.querySelector("#view-edit .route-mode")
+
+// white text on a dark line colour, dark on a light one
+const readableOn = (colour) => {
+    const m = /^#?([0-9a-f]{6})$/i.exec(colour.trim())
+    if (m === null) return null
+
+    const [r, g, b] = [0, 2, 4].map((i) => Number.parseInt(m[1].slice(i, i + 2), 16))
+
+    return (r * 299 + g * 587 + b * 114) / 1000 > 160 ? "#0f172a" : "#ffffff"
+}
+
+// The header names the route the way a mapper knows it: its line badge and where it goes.
+// It follows the tags as they are typed, so it is always what would be uploaded.
+const updateRouteHeader = () => {
+    const known = relationId !== null
+    const tags = relationTags ?? {}
+    const ref = (tags.ref ?? "").trim()
+    const from = (tags.from ?? "").trim()
+    const to = (tags.to ?? "").trim()
+    const name = (tags.name ?? "").trim()
+
+    editingLabel.innerText =
+        from && to ? `${from} → ${to}` : name || (known ? "Editing relation" : "Creating relation")
+
+    routeBadge.textContent = ref
+    routeBadge.classList.toggle("d-none", ref === "")
+
+    const colour = (tags.colour ?? "").trim()
+    const text = readableOn(colour)
+    routeBadge.style.backgroundColor = text === null ? "" : colour
+    routeBadge.style.color = text ?? ""
+
+    const mode = MODE_LABELS[tags.route] ?? MODE_LABELS[newRouteType]
+    routeModeLabel.textContent = mode ? `· ${mode}` : ""
+}
+
 const showRelationIdentity = () => {
     const known = relationId !== null
 
-    editingLabel.innerText = known ? "Editing relation" : "Creating relation"
+    updateRouteHeader()
 
     for (const element of relationIdElements) {
         element.innerText = known ? `${relationId}` : ""
@@ -259,9 +302,9 @@ const loadRelation = (id, setBusy) => {
 
 const setLoadButtonBusy = (busy) => {
     relationIdInput.disabled = busy
-    loadRelationBtn.classList.toggle("btn-secondary", busy)
+    // the label stays in place, hidden under the spinner, so the button never changes size
     loadRelationBtn.classList.toggle("is-loading", busy)
-    loadRelationBtn.innerHTML = busy ? busAnimationElement.innerHTML : "Load"
+    loadRelationBtn.setAttribute("aria-busy", String(busy))
 }
 
 loadRelationForm.addEventListener("submit", (e) => {
@@ -359,20 +402,16 @@ const startNewRoute = (body, setBusy, failure, onStarted) => {
         })
 }
 
-createRelationForm.addEventListener("submit", (e) => {
-    e.preventDefault()
-
+// New route opens a menu; choosing a kind of route starts it
+const createNewRoute = (routeType) => {
     if (createRelationBtn.classList.contains("is-loading")) return
 
     // there is no relation to seed a download area from, so the visible map is it
     const bounds = map.getBounds()
-    const routeType = createRouteType.value
-    const defaultInnerText = createRelationBtn.innerText
 
     const setBusy = (busy) => {
-        createRouteType.disabled = busy
+        createRelationBtn.disabled = busy
         createRelationBtn.classList.toggle("is-loading", busy)
-        createRelationBtn.innerText = busy ? "Creating..." : defaultInnerText
     }
 
     startNewRoute(
@@ -393,7 +432,11 @@ createRelationForm.addEventListener("submit", (e) => {
                         : ""),
             ),
     )
-})
+}
+
+routeTypeItems.forEach((item) =>
+    item.addEventListener("click", () => createNewRoute(item.dataset.routeType)),
+)
 
 duplicateIdInput.addEventListener("input", (e) => {
     const match = duplicateIdInput.value.match(/\d+/)
@@ -408,12 +451,16 @@ duplicateRelationForm.addEventListener("submit", (e) => {
     if (duplicateRelationBtn.classList.contains("is-loading")) return
 
     const sourceId = Number.parseInt(duplicateIdInput.value)
-    const defaultInnerText = duplicateRelationBtn.innerText
+
+    // the field is shared with Load, so nothing in it is for the user to fix, not the form
+    if (Number.isNaN(sourceId)) {
+        duplicateIdInput.focus()
+        return
+    }
 
     const setBusy = (busy) => {
         duplicateIdInput.disabled = busy
         duplicateRelationBtn.classList.toggle("is-loading", busy)
-        duplicateRelationBtn.innerText = busy ? "Duplicating..." : defaultInnerText
     }
 
     startNewRoute({ duplicateFrom: sourceId }, setBusy, "Could not duplicate the relation", () =>
@@ -771,7 +818,7 @@ masterReloadBtn.onclick = () => {
     loadRelation(id, (busy) => {
         masterBackBtn.disabled = busy
         masterReloadBtn.disabled = busy
-        masterReloadBtn.innerText = busy ? "Reloading..." : "↻ Reload"
+        masterReloadBtn.classList.toggle("is-loading", busy)
     })
 }
 
@@ -806,8 +853,7 @@ editReloadBtn.onclick = async () => {
     editBackBtn.disabled = true
     editReloadBtn.disabled = true
 
-    const defaultInnerText = editReloadBtn.innerText
-    editReloadBtn.innerText = "Reloading..."
+    editReloadBtn.classList.add("is-loading")
     showDownloadBar("Reloading map data...")
 
     fetch("/query", {
@@ -845,7 +891,7 @@ editReloadBtn.onclick = async () => {
         })
         .finally(() => {
             hideDownloadBar()
-            editReloadBtn.innerText = defaultInnerText
+            editReloadBtn.classList.remove("is-loading")
 
             editBackBtn.disabled = false
             editReloadBtn.disabled = false

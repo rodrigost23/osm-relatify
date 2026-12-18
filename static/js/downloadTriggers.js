@@ -328,7 +328,8 @@ class DownloadViewButton extends L.Control {
     }
 }
 
-new DownloadViewButton({ position: "topright" }).addTo(map)
+// bottom right with the rest of the map's controls: the top right belongs to the account pill
+new DownloadViewButton({ position: "bottomright" }).addTo(map)
 
 function setDownloadViewButtonVisible(visible) {
     document
@@ -359,10 +360,12 @@ map.createPane("areaSelect").style.zIndex = 460
 class AreaSelectPanel extends L.Control {
     onAdd = () => {
         const div = createElementFromHTML(`
-            <div id="area-select-panel" class="leaflet-bar leaflet-control area-select-panel d-none">
-                <p class="mb-1">Click along the route to select the area either side of it to download. Right-click or Backspace takes back a point.</p>
-                <p class="mb-2 small area-select-status"></p>
-                <div class="d-flex gap-1">
+            <div id="area-select-panel" class="leaflet-control area-select-panel d-none"
+                role="group" aria-label="Select an area to download">
+                <span class="section-label">Select area to download</span>
+                <p class="area-select-help">Click along the route to select the area either side of it. Right-click or Backspace takes back a point.</p>
+                <p class="area-select-status"></p>
+                <div class="area-select-actions">
                     <button type="button" class="btn btn-sm btn-primary area-select-download">Download</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary area-select-undo">Undo</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary area-select-cancel">Cancel</button>

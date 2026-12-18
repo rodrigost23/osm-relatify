@@ -1,15 +1,12 @@
 {% extends '_base.jinja2' %}
-{% import '_navbar.jinja2' as navbar with context %}
+{% import '_account_chip.jinja2' as account_chip with context %}
 {% import '_menu.jinja2' as menu with context %}
 {% block body %}
 
-<div class="container-full-screen">
-  {{ navbar.render() }}
-
-  <div class="map-wrapper">
-    <div id="map"></div>
-    {{ menu.render() }}
-  </div>
+<div class="map-wrapper">
+  <div id="map"></div>
+  {{ menu.render() }}
+  {{ account_chip.render() }}
 </div>
 
 <script src="/static/leaflet/leaflet.js"></script>

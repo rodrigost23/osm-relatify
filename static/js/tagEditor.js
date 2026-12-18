@@ -170,6 +170,9 @@ export function createTagEditor({
 
             removeCell.appendChild(removeBtn)
             tr.appendChild(removeCell)
+        } else {
+            // the rows that cannot be removed run on under the remove column
+            valueCell.colSpan = 2
         }
 
         if (locked) tr.classList.add("tag-locked")
