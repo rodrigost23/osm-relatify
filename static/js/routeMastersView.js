@@ -136,53 +136,82 @@ const makeActions = (...buttons) => {
     return row
 }
 
-// The variants a master holds, with the loaded route marked so its place among them is
-// plain. A master whose members could not be looked up lists nothing rather than guess.
-const makeRouteList = (master) => {
-    const list = document.createElement("ul")
-    list.className = "route-master-routes"
+const makeIconButton = (icon, label, onclick, { danger = false } = {}) => {
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = `btn btn-icon route-master-icon${danger ? " is-danger" : ""}`
+    button.setAttribute("aria-label", label)
+    button.title = label
 
-    for (const route of master.routes) {
-        const item = document.createElement("li")
+    const glyph = document.createElement("span")
+    glyph.className = "material-symbols-outlined"
+    glyph.setAttribute("aria-hidden", "true")
+    glyph.textContent = icon
+    button.appendChild(glyph)
 
-        if (route.id === relationId) {
-            item.className = "route-master-route-current"
-            item.textContent = `${describeRoute(route)} (this route)`
-        } else {
-            // the sibling is the next thing to edit as often as it is something to go and
-            // look at, so it loads here rather than only opening on osm.org
-            const open = document.createElement("button")
-            open.type = "button"
-            open.className = "btn btn-link btn-sm p-0 align-baseline"
-            open.textContent = describeRoute(route)
-            open.onclick = () => onEditRoute(route.id)
-            item.appendChild(open)
-            item.append(" ")
-            item.appendChild(relationLink(route.id, "🔗"))
-        }
+    button.onclick = onclick
+    return button
+}
 
-        list.appendChild(item)
-    }
+// One line: which master this is, and what can be done to it. The variants it holds are in
+// the menu at the top of the panel.
+const makeMasterHeading = (master, actions) => {
+    const row = document.createElement("div")
+    row.className = "route-master-row"
 
-    return list
+    const title = document.createElement("div")
+    title.className = "route-master-heading"
+
+    const label = document.createElement("span")
+    label.className = "route-master-title"
+    label.textContent = "Route master"
+    title.appendChild(label)
+
+    const id = document.createElement("span")
+    id.className = "route-master-id"
+    id.append(" · ")
+    id.appendChild(relationLink(master.id, `${master.id}`))
+    title.appendChild(id)
+
+    const buttons = document.createElement("div")
+    buttons.className = "route-master-row-actions"
+    buttons.append(...actions.filter(Boolean))
+
+    row.append(title, buttons)
+    return row
 }
 
 const makeMasterBlock = (master) => {
     const block = document.createElement("div")
     block.className = "route-master-block"
 
-    const heading = document.createElement("div")
-    heading.className = "route-master-heading"
-    heading.appendChild(relationLink(master.id, describeMaster(master)))
+    const pending = pendingRouteMaster()
+    const editing = pending?.id === master.id && pending.tagsOriginal !== null
+    const leaving = isDetaching(master.id)
 
-    const id = document.createElement("span")
-    id.className = "route-master-id"
-    id.textContent = ` #${master.id}`
-    heading.appendChild(id)
-
-    block.appendChild(heading)
-
-    if (master.routes.length) block.appendChild(makeRouteList(master))
+    block.appendChild(
+        makeMasterHeading(
+            master,
+            leaving
+                ? []
+                : [
+                      makeEditTagsButton(editing, () => {
+                          if (editing) clearPendingRouteMaster()
+                          else editRouteMasterTags(master)
+                          changed()
+                      }),
+                      makeIconButton(
+                          "link_off",
+                          "Remove route from master",
+                          () => {
+                              detachRouteMaster(master.id)
+                              changed()
+                          },
+                          { danger: true },
+                      ),
+                  ],
+        ),
+    )
 
     const plural = (count) => (count !== 1 ? "s" : "")
     const undescribed = undescribedMemberCount(master)
@@ -228,25 +257,97 @@ const makeMasterBlock = (master) => {
             makeNote("This route is its only member; removing it would leave the master empty.", "LOW"),
         )
 
-    const pending = pendingRouteMaster()
-    const editing = pending?.id === master.id && pending.tagsOriginal !== null
-
-    block.appendChild(
-        makeActions(
-            makeButton("Show all variants", () => onShowMaster(master.id)),
-            makeButton(editing ? "Stop editing tags" : "Edit tags", () => {
-                if (editing) clearPendingRouteMaster()
-                else editRouteMasterTags(master)
-                changed()
-            }),
-            makeButton("Remove this route", () => {
-                detachRouteMaster(master.id)
-                changed()
-            }),
-        ),
-    )
-
     return block
+}
+
+const makeEditTagsButton = (editing, onclick) => {
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "btn btn-sm route-master-edit"
+    button.setAttribute("aria-expanded", String(editing))
+
+    const glyph = document.createElement("span")
+    glyph.className = "material-symbols-outlined"
+    glyph.setAttribute("aria-hidden", "true")
+    glyph.textContent = editing ? "check" : "edit"
+
+    const text = document.createElement("span")
+    text.textContent = editing ? "Done" : "Edit tags"
+
+    button.append(glyph, text)
+    button.onclick = onclick
+    return button
+}
+
+// The variants of the route's master, as a menu in the header with a check on this one.
+// Shown only when there is another to switch to.
+const variantsDropdown = document.getElementById("variants-dropdown")
+const variantsMenu = document.getElementById("variants-menu")
+const variantsCount = document.getElementById("variants-count")
+
+const renderVariants = (masters) => {
+    const master = masters.find((candidate) => candidate.routes.length > 1) ?? null
+
+    variantsDropdown.classList.toggle("d-none", master === null)
+    if (master === null) {
+        variantsMenu.replaceChildren()
+        return
+    }
+
+    variantsCount.textContent = `${master.routes.length}`
+    const title = `Switch route variant (${master.routes.length} in route_master)`
+    const toggle = variantsDropdown.querySelector(".btn-variants")
+    toggle.setAttribute("aria-label", title)
+    toggle.title = title
+
+    const heading = document.createElement("div")
+    heading.className = "variants-heading"
+    const label = document.createElement("span")
+    label.className = "section-label"
+    label.textContent = "Route variants"
+    const id = document.createElement("span")
+    id.className = "variants-master-id"
+    id.textContent = `${master.id}`
+    heading.append(label, id)
+
+    const items = master.routes.map((route) => {
+        const current = route.id === relationId
+        const item = document.createElement("button")
+        item.type = "button"
+        item.className = `dropdown-item variants-item${current ? " active" : ""}`
+        item.setAttribute("role", "menuitemradio")
+        item.setAttribute("aria-checked", String(current))
+
+        // names come from OSM, so they are set as text and never as markup
+        const name = document.createElement("span")
+        name.className = "variants-item-name"
+        name.textContent = describeRoute(route)
+        item.appendChild(name)
+
+        if (current) {
+            const check = document.createElement("span")
+            check.className = "material-symbols-outlined"
+            check.setAttribute("aria-hidden", "true")
+            check.textContent = "check"
+            item.appendChild(check)
+        } else {
+            item.onclick = () => onEditRoute(route.id)
+        }
+
+        return item
+    })
+
+    const all = document.createElement("button")
+    all.type = "button"
+    all.className = "dropdown-item variants-all"
+    all.setAttribute("role", "menuitem")
+    all.textContent = "Show all variants"
+    all.onclick = () => onShowMaster(master.id)
+
+    const divider = document.createElement("hr")
+    divider.className = "dropdown-divider"
+
+    variantsMenu.replaceChildren(heading, ...items, divider, all)
 }
 
 // What is about to happen, when it is not simply "nothing": the master this route will
@@ -398,12 +499,18 @@ const syncTagEditor = () => {
 const render = () => {
     shownKey = siblingKey(routeTags)
 
-    const heading = document.createElement("div")
-    heading.className = "route-master-title"
-    heading.textContent = "Route master"
-
-    const children = [heading]
     const masters = currentRouteMasters()
+
+    // a route in a master is headed by the master's own line; any other state needs naming
+    const children = []
+    if (masters.length === 0 || !routeMastersKnown()) {
+        const heading = document.createElement("div")
+        heading.className = "route-master-title"
+        heading.textContent = "Route master"
+        children.push(heading)
+    }
+
+    renderVariants(routeMastersKnown() ? masters : [])
 
     if (!routeMastersKnown()) {
         children.push(
@@ -475,6 +582,7 @@ export const processRouteMasters = (data, options = {}) => {
     if (data === null) {
         container.replaceChildren()
         container.classList.add("d-none")
+        renderVariants([])
         syncTagEditor()
         return
     }

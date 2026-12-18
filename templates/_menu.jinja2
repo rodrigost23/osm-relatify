@@ -105,6 +105,15 @@
                     <span class="route-mode"></span>
                 </span>
                 <div class="view-header-actions">
+                    <div class="dropdown d-none" id="variants-dropdown">
+                        <button type="button" class="btn btn-variants" aria-haspopup="menu" aria-expanded="false"
+                            data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'>
+                            <span class="material-symbols-outlined" aria-hidden="true">swap_horiz</span>
+                            <span id="variants-count"></span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end variants-menu" id="variants-menu"
+                            role="menu" aria-label="Route variants"></div>
+                    </div>
                     <a class="btn btn-icon relation-url" target="_blank" rel="noopener"
                         aria-label="Open route in OSM" title="Open route in OSM">
                         <span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>
@@ -120,45 +129,65 @@
                 <h1 class="editing-label">Editing relation</h1>
             </div>
         </header>
-        <div class="body">
-            <div class="section-head">
-                <span class="section-label">Relation tags</span>
-                <div class="section-actions">
-                    <button type="button" class="btn btn-link btn-sm tags-toggle" id="edit-tags-toggle">Show all tags</button>
-                    <button type="button" class="btn btn-link btn-sm" id="edit-tags-add">+ Add tag</button>
-                </div>
-            </div>
-            <table class="table table-sm table-tags">
-                <tbody id="edit-tags"></tbody>
-            </table>
+        <div class="inspector">
+            <div id="edit-errors" class="inspector-errors d-none"></div>
+            <div id="edit-warnings" class="inspector-warnings"></div>
 
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <label for="edit-driving-side" class="small text-nowrap"
-                    title="Which side of the road buses drive on. A loop is driven the way that keeps its stops on that side.">Traffic keeps</label>
-                <select class="form-select form-select-sm" id="edit-driving-side"></select>
+            <div class="inspector-tabs" role="tablist" aria-label="Route sections">
+                <button type="button" class="inspector-tab" role="tab" id="tab-stops"
+                    aria-controls="panel-stops" aria-selected="true">
+                    Stops <span class="inspector-count" id="stops-count"></span>
+                </button>
+                <button type="button" class="inspector-tab" role="tab" id="tab-tags"
+                    aria-controls="panel-tags" aria-selected="false" tabindex="-1">
+                    Tags
+                </button>
             </div>
 
-            <div class="d-none" id="edit-route-master"></div>
+            <div id="panel-stops" class="inspector-panel" role="tabpanel" aria-labelledby="tab-stops">
+                <div id="route-summary-plan" class="d-none"></div>
+                <div id="route-missing"></div>
+                <div id="route-summary"></div>
+            </div>
 
-            <div class="d-none" id="edit-route-master-tags-wrap">
+            <div id="panel-tags" class="inspector-panel body" role="tabpanel" aria-labelledby="tab-tags" hidden>
                 <div class="section-head">
-                    <span class="section-label">Route master tags</span>
+                    <span class="section-label">Relation tags</span>
                     <div class="section-actions">
-                        <button type="button" class="btn btn-link btn-sm tags-toggle"
-                            id="edit-route-master-tags-toggle">Show all tags</button>
-                        <button type="button" class="btn btn-link btn-sm"
-                            id="edit-route-master-tags-add">+ Add tag</button>
+                        <button type="button" class="btn btn-link btn-sm tags-toggle" id="edit-tags-toggle">Show all tags</button>
+                        <button type="button" class="btn btn-link btn-sm" id="edit-tags-add">+ Add tag</button>
                     </div>
                 </div>
                 <table class="table table-sm table-tags">
-                    <tbody id="edit-route-master-tags"></tbody>
+                    <tbody id="edit-tags"></tbody>
                 </table>
+
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <label for="edit-driving-side" class="small text-nowrap"
+                        title="Which side of the road buses drive on. A loop is driven the way that keeps its stops on that side.">Traffic keeps</label>
+                    <select class="form-select form-select-sm" id="edit-driving-side"></select>
+                </div>
+
+                <div class="d-none" id="edit-route-master"></div>
+
+                <div class="d-none" id="edit-route-master-tags-wrap">
+                    <div class="section-head">
+                        <span class="section-label">Route master tags</span>
+                        <div class="section-actions">
+                            <button type="button" class="btn btn-link btn-sm tags-toggle"
+                                id="edit-route-master-tags-toggle">Show all tags</button>
+                            <button type="button" class="btn btn-link btn-sm"
+                                id="edit-route-master-tags-add">+ Add tag</button>
+                        </div>
+                    </div>
+                    <table class="table table-sm table-tags">
+                        <tbody id="edit-route-master-tags"></tbody>
+                    </table>
+                </div>
             </div>
 
-            <div id="edit-warnings"></div>
-
-            <div class="actions text-end">
-                <button class="btn btn-primary btn-next w-100 d-none">Finish editing</button>
+            <div class="inspector-footer actions">
+                <button type="button" class="btn btn-primary btn-next w-100" disabled>Review &amp; upload</button>
             </div>
         </div>
     </div>
@@ -170,7 +199,7 @@
                 <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
             </button>
             <div class="view-header-text">
-                <h1>Route summary</h1>
+                <h1>Review &amp; upload</h1>
                 <p>relation <span class="relation-id"></span></p>
             </div>
             <div class="view-header-actions">
@@ -181,16 +210,6 @@
             </div>
         </header>
         <div class="body">
-            <div class="alert alert-light text-center small py-1 px-2 mb-2">
-                Drag ⠿ to put the stops in the order the bus serves them, and use ⋯ to serve
-                a stop again or make it pick up or set down only. Clicking a stop ticks it off
-                to help you check the route; 🔍 zooms to it.
-            </div>
-
-            <div id="route-summary-plan" class="d-none"></div>
-
-            <div id="route-summary"></div>
-
             <div class="mb-2">
                 <label class="form-label small mb-1" for="submit-comment">Changeset comment</label>
                 <input type="text" class="form-control form-control-sm" id="submit-comment" maxlength="255">

@@ -245,7 +245,9 @@
   top: var(--rl-gutter);
   left: var(--rl-gutter);
 
-  max-width: min(var(--rl-panel-width), calc(100vw - 2 * var(--rl-gutter)));
+  /* one width for every view, so the panel does not change size as a route is opened */
+  width: var(--rl-panel-width);
+  max-width: calc(100vw - 2 * var(--rl-gutter));
   max-height: calc(100% - 2 * var(--rl-gutter));
   overflow-y: auto;
 
@@ -266,12 +268,6 @@
      value boxes as cramped as before */
   width: min(680px, calc(100vw - 20px));
   max-width: none;
-}
-
-/* the menu sizes to its content, so the summary grows only as far as its longest stop
-   name needs */
-#menu.menu-summary {
-  max-width: min(560px, calc(100vw - 20px));
 }
 
 #menu.menu-wide .table-tags .key {
@@ -483,11 +479,33 @@
   flex: 1;
 }
 
+/* Duplicate and New route are the design's tonal chips: the lightest container fill, dark text
+   for Duplicate and the action colour for New route, no outline */
 .entry-actions .btn {
+  --bs-btn-bg: var(--rl-surface-low);
+  --bs-btn-border-color: transparent;
+  --bs-btn-hover-bg: var(--rl-surface-container);
+  --bs-btn-hover-border-color: transparent;
+  --bs-btn-active-bg: var(--rl-surface-high);
+  --bs-btn-active-border-color: transparent;
+  --bs-btn-disabled-bg: var(--rl-surface-low);
+  --bs-btn-disabled-border-color: transparent;
+  --bs-btn-disabled-color: var(--rl-on-surface-variant);
+  --bs-btn-disabled-opacity: .6;
   flex: 1;
   min-height: 32px;
   font-size: .75rem;
   letter-spacing: .4px;
+}
+
+.entry-actions .btn-create {
+  --bs-btn-color: var(--rl-primary);
+  --bs-btn-hover-color: var(--rl-primary);
+  --bs-btn-active-color: var(--rl-primary);
+}
+
+.entry-actions .btn:disabled {
+  cursor: not-allowed;
 }
 
 .entry-actions .material-symbols-outlined {
@@ -635,15 +653,20 @@
 .table-tags .value-field {
   display: flex;
   align-items: center;
-  gap: .4rem;
 }
 
+/* a colour's preview sits in the same inset as the text of the other values, 8px before its own */
 .table-tags .colour-swatch {
   flex: none;
-  width: 1em;
-  height: 1em;
-  border: 1px solid rgba(0, 0, 0, .35);
-  border-radius: 2px;
+  width: 16px;
+  height: 16px;
+  margin-left: var(--wl-gutter-md);
+  border: 1px solid color-mix(in srgb, var(--rl-outline) 30%, transparent);
+  border-radius: var(--bs-border-radius-sm);
+}
+
+.table-tags .colour-swatch:not(.d-none) + input {
+  padding-left: var(--wl-gutter-sm);
 }
 
 .table-tags .colour-swatch-empty {
@@ -692,13 +715,159 @@
   font-weight: 600;
 }
 
+/* the route master as one line: its name and id, and what can be done to it */
+.route-master-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wl-gutter-sm);
+}
+
 .route-master-heading {
-  margin-top: .25em;
+  min-width: 0;
+}
+
+.route-master-heading .route-master-title {
+  font-size: .75rem;
+  letter-spacing: .4px;
 }
 
 .route-master-id {
   color: var(--rl-on-surface-variant);
   font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-master-id a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.route-master-id a:hover {
+  color: var(--rl-primary);
+}
+
+.route-master-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.route-master-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--rl-outline-variant);
+  background: var(--rl-surface);
+  color: var(--rl-primary);
+  font-size: .75rem;
+  font-weight: 500;
+  letter-spacing: .4px;
+}
+
+.route-master-edit:hover {
+  background: var(--rl-surface-container);
+  color: var(--rl-primary);
+}
+
+.route-master-edit .material-symbols-outlined {
+  font-size: 14px;
+}
+
+#menu .route-master-icon {
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
+}
+
+#menu .route-master-icon.is-danger {
+  color: var(--rl-error);
+}
+
+#menu .route-master-icon.is-danger:hover {
+  background: color-mix(in srgb, var(--rl-error-container) 60%, transparent);
+  color: var(--rl-error);
+}
+
+/* the variants button in the header: a tonal chip with the swap icon and how many there are */
+#menu .btn-variants {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+  background: var(--rl-surface-container);
+  color: var(--rl-on-surface);
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#menu .btn-variants:hover,
+#menu .btn-variants.show {
+  background: var(--rl-surface-high);
+  color: var(--rl-on-surface);
+}
+
+#menu .btn-variants .material-symbols-outlined {
+  font-size: 15px;
+}
+
+/* the variants menu: the design's menu rows, the current one set in the action colour with a check */
+.variants-menu {
+  --bs-dropdown-padding-x: 6px;
+  --bs-dropdown-padding-y: 6px;
+  --bs-dropdown-min-width: 18rem;
+  width: 18rem;
+  box-shadow: var(--rl-shadow-panel);
+}
+
+.variants-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+}
+
+.variants-master-id {
+  color: var(--rl-on-surface-variant);
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+}
+
+.variants-menu .dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--bs-border-radius);
+  font-size: .75rem;
+}
+
+.variants-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.variants-menu .variants-item.active {
+  background: color-mix(in srgb, var(--rl-primary-container) 60%, transparent);
+  color: var(--rl-primary);
+  font-weight: 600;
+}
+
+.variants-menu .variants-item .material-symbols-outlined {
+  flex: none;
+  font-size: 16px;
 }
 
 .route-master-note {
@@ -1151,107 +1320,716 @@
   margin-bottom: 0;
 }
 
-.route-summary-item {
+/* The route inspector: warnings, then tabs, then what the tab holds */
+.inspector-warnings:not(:empty) {
+  padding: var(--wl-gutter-sm) var(--wl-gutter-lg) 0;
+}
+
+/* the one line that says what blocks the upload, and goes to it */
+.inspector-errors {
+  padding: var(--wl-gutter-sm) var(--wl-gutter-lg) 0;
+}
+
+.error-bar {
   display: flex;
   align-items: center;
-  padding-bottom: .35em;
-  cursor: pointer;
+  gap: var(--wl-gutter-sm);
+  border: 1px solid color-mix(in srgb, var(--rl-error) 30%, transparent);
+  border-radius: var(--bs-border-radius);
+  background: var(--wl-error-container);
+  color: var(--wl-on-error-container);
+  font-size: .75rem;
+  line-height: 16px;
 }
 
-.route-summary-item-checked {
-  font-weight: bold;
+.error-bar-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wl-gutter-sm);
+  min-width: 0;
+  padding: var(--wl-gutter-sm) var(--wl-gutter-md);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition: background-color var(--wl-dur-state) var(--wl-ease-state);
 }
 
-.route-summary-item:hover .stop-name {
-  text-decoration: underline;
+button.error-bar-main:hover {
+  background: color-mix(in srgb, var(--wl-error-container) 80%, transparent);
 }
 
-.route-summary-item:last-child {
-  margin-bottom: .15em;
+button.error-bar-main:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: 1px;
 }
 
-.route-summary-item .stop-number {
-  /* a round badge of fixed size, so the names line up from 1 to 3 digits */
+.error-bar-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error-bar-main .material-symbols-outlined {
   flex: none;
-  box-sizing: border-box;
-  min-width: 2.2em;
-  height: 2.2em;
-  padding: 0 .35em;
-  margin-right: .5em;
-  border-radius: 1.1em;
-  border: 2px solid #ced4da;
-  background: #e9ecef;
-  color: #495057;
-  font-size: .8em;
-  font-weight: bold;
-  font-variant-numeric: tabular-nums;
-  line-height: calc(2.2em - 4px);
+  color: var(--rl-error);
+  font-size: 16px;
+}
+
+.error-bar-action {
+  flex: none;
+  margin-right: var(--wl-gutter-sm);
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+  background: var(--rl-surface);
+  color: var(--wl-on-error-container);
+  font-size: .75rem;
+  font-weight: 500;
+  letter-spacing: .4px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+}
+
+.error-bar-action:hover {
+  background: var(--rl-surface-container);
+}
+
+/* the Stops tab says there is an error in it */
+.inspector-tab.has-error .inspector-count {
+  background: var(--wl-error-container);
+  color: var(--wl-on-error-container);
+}
+
+.inspector-tabs {
+  display: flex;
+  gap: 4px;
+  margin: var(--wl-gutter-sm) var(--wl-gutter-lg);
+  padding: 4px;
+  border-radius: var(--bs-border-radius);
+  background: var(--rl-surface-container);
+}
+
+.inspector-tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--bs-border-radius-sm);
+  background: transparent;
+  color: var(--rl-on-surface-variant);
+  font-size: .8125rem;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.inspector-tab:hover {
+  color: var(--rl-on-surface);
+}
+
+.inspector-tab[aria-selected="true"] {
+  background: var(--rl-surface);
+  color: var(--rl-on-surface);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+}
+
+.inspector-tab:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: -2px;
+}
+
+.inspector-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: var(--bs-border-radius-pill);
+  background: var(--rl-primary-container);
+  color: var(--rl-primary);
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 16px;
   text-align: center;
 }
 
-/* a ticked stop shows a tick filling its green circle, the others their number */
-.route-summary-item-checked .stop-number {
-  border-color: #198754;
-  /* the tick is drawn, not a character, so no font can change the size of the circle */
-  background: #198754 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 60% no-repeat;
-  color: transparent;
+.inspector-count:empty {
+  display: none;
 }
 
-.route-summary-item .stop-info {
-  /* the letters and zoom button stay on one line beside the name */
-  white-space: nowrap;
-  font-family: monospace;
-  font-weight: bold;
-  margin-left: auto;
+.inspector-panel[hidden] {
+  display: none;
 }
 
-.route-summary-item .stop-info > :first-child {
-  margin-left: .4em;
+#panel-tags {
+  border-top: 1px solid var(--rl-outline-variant);
 }
 
-.route-summary-item .stop-info > * {
-  padding: 0 .1em;
+/* The route editor is a column that fits the panel: the header, the errors and the tabs stay
+   where they are, the open tab scrolls, and the upload button stays at the foot. */
+#menu:has(#view-edit:not(.d-none)) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
-.route-summary-item .stop-info-platform {
-  color: #22a;
+#view-edit:not(.d-none) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.route-summary-item .stop-info-stop {
-  color: #2a2;
+#view-edit > .view-header {
+  flex: none;
 }
 
-.route-summary-item .stop-info-area {
-  color: #a52;
+#view-edit .inspector {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.route-summary-item .stop-info-naptan {
-  color: #726;
+#view-edit .inspector-errors,
+#view-edit .inspector-tabs,
+#view-edit .inspector-footer {
+  flex: none;
 }
 
-.route-summary-item .stop-info-zoom {
-  color: #555;
-  line-height: 1;
-  margin-left: .25em;
-  vertical-align: -.15em;
+#view-edit .inspector-warnings {
+  flex: none;
+  max-height: 25vh;
+  overflow-y: auto;
 }
 
-.route-summary-item .stop-info-zoom:hover {
-  color: #000;
+#view-edit .inspector-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.inspector-footer {
+  padding: var(--wl-gutter-md) var(--wl-gutter-lg);
+  border-top: 1px solid var(--rl-outline-variant);
+  background: var(--rl-surface);
+}
+
+/* The stops, in the order the bus serves them, hung on one unbroken line in the route's own
+   colour. Dividers sit in the content column so they never cross the line. */
+#route-summary {
+  --route-colour: var(--rl-primary);
+  border-top: 1px solid var(--rl-outline-variant);
+}
+
+.route-summary-item {
+  display: flex;
+  align-items: stretch;
+  gap: var(--wl-gutter-sm);
+  min-height: 44px;
+  padding: 0 var(--wl-gutter-lg) 0 var(--wl-gutter-sm);
+  cursor: pointer;
+  transition: background-color var(--wl-dur-state) var(--wl-ease-state);
+}
+
+.route-summary-item:hover {
+  background: var(--rl-surface-low);
 }
 
 .route-summary-item .stop-drag {
-  color: #999;
-  /* a ticked row is bold, and in bold the handle is wider: everything after it shifted right */
-  font-weight: normal;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 16px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bs-border-radius-sm);
+  background: transparent;
+  color: var(--rl-outline);
   cursor: grab;
-  padding: 0 .35em 0 0;
-  user-select: none;
   touch-action: none;
 }
 
 .route-summary-item .stop-drag:hover {
-  color: #000;
+  color: var(--rl-on-surface);
+}
+
+.route-summary-item .stop-drag .material-symbols-outlined {
+  font-size: 16px;
+}
+
+/* the line runs through every circle, from the middle of the first to the middle of the last */
+.stop-spine {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 24px;
+}
+
+.stop-spine::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--route-colour);
+}
+
+.route-summary-item:first-child .stop-spine::before {
+  top: 50%;
+}
+
+.route-summary-item:last-child .stop-spine::before {
+  bottom: 50%;
+}
+
+.route-summary-item:only-child .stop-spine::before {
+  display: none;
+}
+
+.route-summary-item .stop-number {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid var(--route-colour);
+  border-radius: 50%;
+  background: var(--rl-surface-low);
+  color: var(--rl-on-surface);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-summary-item .stop-number:hover {
+  background: var(--rl-primary-container);
+  color: var(--rl-primary);
+}
+
+.route-summary-item .stop-number:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: 2px;
+}
+
+/* a ticked stop is a check in a green circle, the others their number */
+.route-summary-item-checked .stop-number {
+  border-color: color-mix(in srgb, var(--rl-success) 40%, transparent);
+  background: var(--rl-success-container);
+  color: var(--wl-on-success-container);
+}
+
+.route-summary-item .stop-number .material-symbols-outlined {
+  font-size: 14px;
+}
+
+.stop-content {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--wl-gutter-sm);
+  min-width: 0;
+  padding: var(--wl-gutter-sm) 0;
+}
+
+.route-summary-item + .route-summary-item .stop-content {
+  border-top: 1px solid color-mix(in srgb, var(--rl-outline-variant) 60%, transparent);
+}
+
+.route-summary-item .stop-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.route-summary-item .stop-role-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--bs-border-radius-sm);
+  background: var(--rl-surface-container);
+  color: var(--rl-on-surface-variant);
+}
+
+.route-summary-item .stop-role-badge .material-symbols-outlined {
+  font-size: 14px;
+}
+
+/* S, P and A: the parts of a stop it has, one square each. A part it lacks is muted. */
+.route-summary-item .stop-info {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  line-height: 16px;
+}
+
+.stop-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--bs-border-radius-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.stop-info-stop {
+  --stop-badge-bg: var(--wl-stop-position-bg);
+  --stop-badge-fg: var(--wl-stop-position-fg);
+  --stop-badge-hover: var(--wl-stop-position-hover);
+}
+
+.stop-info-platform {
+  --stop-badge-bg: var(--rl-primary-container);
+  --stop-badge-fg: var(--rl-primary);
+  --stop-badge-hover: color-mix(in srgb, var(--rl-primary) 20%, transparent);
+}
+
+.stop-info-area {
+  --stop-badge-bg: var(--wl-stop-area-bg);
+  --stop-badge-fg: var(--wl-stop-area-fg);
+  --stop-badge-hover: var(--wl-stop-area-hover);
+}
+
+.stop-info-naptan {
+  --stop-badge-bg: var(--rl-surface-container);
+  --stop-badge-fg: var(--rl-on-surface-variant);
+  --stop-badge-hover: var(--rl-surface-high);
+}
+
+.route-summary-item .stop-badge {
+  background: var(--stop-badge-bg);
+  color: var(--stop-badge-fg);
+}
+
+/* each part deepens its own tint on hover; one a stop lacks takes the neutral hover */
+.route-summary-item .stop-badge {
+  cursor: pointer;
+  transition: background-color var(--wl-dur-state) var(--wl-ease-state),
+    color var(--wl-dur-state) var(--wl-ease-state);
+}
+
+.route-summary-item a.stop-badge:hover,
+.route-summary-item .stop-badge:hover {
+  text-decoration: none;
+  background: var(--stop-badge-hover);
+}
+
+.route-summary-item .stop-badge-absent:hover {
+  background: var(--rl-surface-high);
+  color: var(--rl-on-surface);
+}
+
+.route-summary-item a.stop-badge:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: 1px;
+}
+
+.route-summary-item .stop-badge-absent {
+  background: var(--rl-surface-low);
+  color: var(--rl-on-surface-variant);
+}
+
+.route-summary-item .stop-info-zoom {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+  background: transparent;
+  color: var(--rl-on-surface-variant);
+  line-height: 1;
+  text-decoration: none;
+}
+
+.route-summary-item .stop-info-zoom:hover {
+  background: var(--rl-surface-container);
+  color: var(--rl-primary);
+}
+
+.route-summary-item .stop-info-zoom .material-symbols-outlined {
+  font-size: 16px;
+}
+
+/* The keyboard's way into the row menu: it takes no room and is not drawn until it has
+   focus, when it appears at the end of the row. A mouse opens the menu by right-click. */
+.route-summary-item .stop-menu-btn {
+  flex: none;
+  width: 0;
+  height: 28px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--bs-border-radius);
+  background: transparent;
+  color: var(--rl-on-surface-variant);
+  opacity: 0;
+}
+
+.route-summary-item .stop-menu-btn:focus-visible {
+  width: 28px;
+  opacity: 1;
+  outline: 2px solid var(--rl-primary);
+  outline-offset: -2px;
+  background: var(--rl-surface-container);
+  color: var(--rl-primary);
+}
+
+.route-summary-item .stop-menu-btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+/* the row menu, after the design's "Stop list row actions": a small white card of rows */
+.stop-context-menu {
+  position: fixed;
+  z-index: 1100;
+  margin: 0;
+  --bs-dropdown-padding-x: 6px;
+  --bs-dropdown-padding-y: 6px;
+  --bs-dropdown-min-width: 14rem;
+  --bs-dropdown-border-width: 0;
+  --bs-dropdown-border-radius: var(--bs-border-radius-lg);
+  --bs-dropdown-bg: var(--rl-surface);
+  font-family: var(--bs-body-font-family);
+  font-size: .8125rem;
+  font-weight: normal;
+  box-shadow: var(--rl-shadow-panel);
+}
+
+/* the row the open menu belongs to stays marked */
+.route-summary-item.route-summary-item-menu {
+  background: var(--rl-surface-low);
+}
+
+.stop-menu-heading {
+  list-style: none;
+  padding: 6px 10px;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--rl-on-surface-variant);
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  line-height: 16px;
+}
+
+.stop-menu .dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: var(--wl-gutter-sm);
+  padding: 6px 10px;
+  border-radius: var(--bs-border-radius-sm);
+  color: var(--rl-on-surface);
+  font-size: .8125rem;
+  line-height: 20px;
+}
+
+.stop-menu .dropdown-item:hover,
+.stop-menu .dropdown-item:focus {
+  background: var(--rl-surface-container);
+  color: var(--rl-on-surface);
+}
+
+.stop-menu .dropdown-item:focus-visible {
+  outline: 2px solid var(--rl-primary);
+  outline-offset: -2px;
+}
+
+.stop-menu .stop-menu-choice {
+  justify-content: space-between;
+}
+
+.stop-menu .stop-menu-choice.active {
+  background: transparent;
+  color: var(--rl-primary);
+  font-weight: 600;
+}
+
+.stop-menu .stop-menu-choice.active:hover {
+  background: var(--rl-surface-container);
+}
+
+.stop-menu .stop-menu-choice .material-symbols-outlined {
+  flex: none;
+  font-size: 16px;
+}
+
+.stop-menu .stop-menu-hint {
+  font-weight: 400;
+  color: var(--rl-on-surface-variant);
+}
+
+.stop-menu .dropdown-divider {
+  margin: 4px 0;
+  border-top-color: var(--rl-surface-container);
+  opacity: 1;
+}
+
+.stop-menu .stop-menu-action.is-danger {
+  margin-top: 2px;
+  color: var(--rl-error);
+}
+
+.stop-menu .stop-menu-action.is-danger:hover {
+  background: var(--rl-error-container);
+  color: var(--rl-error);
+}
+
+.stop-menu .stop-menu-action .material-symbols-outlined {
+  flex: none;
+  font-size: 18px;
+  color: var(--rl-on-surface-variant);
+}
+
+.stop-menu .stop-menu-action.is-danger .material-symbols-outlined {
+  color: inherit;
+}
+
+/* a member of the relation the map has no stop for: a row in red, with its way out */
+#route-missing:not(:empty) {
+  border-top: 1px solid var(--rl-outline-variant);
+}
+
+#route-missing:not(:empty) + #route-summary {
+  border-top: 0;
+}
+
+.missing-member {
+  padding-left: calc(var(--wl-gutter-sm) + 16px + var(--wl-gutter-sm));
+  background: color-mix(in srgb, var(--rl-error-container) 40%, transparent);
+  cursor: default;
+}
+
+.missing-member:hover {
+  background: color-mix(in srgb, var(--rl-error-container) 40%, transparent);
+}
+
+.missing-member .stop-spine::before {
+  top: 0 !important;
+  bottom: 0 !important;
+  background: color-mix(in srgb, var(--rl-error) 70%, transparent);
+}
+
+.route-summary-item .missing-mark,
+.route-summary-item .missing-mark:hover {
+  border-color: var(--rl-error);
+  background: var(--rl-error);
+  color: var(--wl-on-primary);
+}
+
+.missing-member .missing-content {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--rl-error) 15%, transparent) !important;
+}
+
+.missing-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--wl-gutter-sm);
+}
+
+.missing-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.missing-name,
+.missing-detail {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wl-on-error-container);
+}
+
+.missing-name {
+  font-weight: 600;
+}
+
+.missing-detail {
+  font-family: var(--bs-font-monospace);
+  font-size: .75rem;
+  line-height: 16px;
+  opacity: .8;
+}
+
+.missing-member .stop-info-zoom {
+  color: var(--wl-on-error-container);
+}
+
+.missing-member .stop-info-zoom:hover {
+  background: color-mix(in srgb, var(--rl-error) 10%, transparent);
+  color: var(--wl-on-error-container);
+}
+
+.missing-actions {
+  display: flex;
+  gap: var(--wl-gutter-xs);
+}
+
+.missing-actions button {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--bs-border-radius-sm);
+  font-size: .75rem;
+  font-weight: 500;
+  letter-spacing: .4px;
+  transition: background-color var(--wl-dur-state) var(--wl-ease-state);
+}
+
+.missing-replace {
+  border: 1px solid var(--rl-outline-variant);
+  background: var(--rl-surface);
+  color: var(--rl-on-surface);
+}
+
+.missing-replace:hover {
+  background: var(--rl-surface-low);
+}
+
+.missing-remove {
+  border: 0;
+  background: var(--rl-error);
+  color: var(--wl-on-primary);
+}
+
+.missing-remove:hover {
+  opacity: .9;
 }
 
 .route-summary-item-dragging {
@@ -1260,38 +2038,15 @@
 
 /* where the stop being dragged will go */
 .route-summary-drop-before {
-  box-shadow: inset 0 2px 0 #0d6efd;
+  box-shadow: inset 0 2px 0 var(--rl-primary);
 }
 
 .route-summary-drop-after {
-  box-shadow: inset 0 -2px 0 #0d6efd;
+  box-shadow: inset 0 -2px 0 var(--rl-primary);
 }
 
 .route-summary-pending {
   opacity: .5;
-}
-
-.route-summary-item .stop-role-badge {
-  font-size: .75em;
-  color: #6c757d;
-  white-space: nowrap;
-}
-
-.route-summary-item .stop-menu-btn {
-  color: #555;
-  font-weight: bold;
-  line-height: 1;
-  margin-left: .2em;
-  text-decoration: none;
-}
-
-.route-summary-item .stop-menu-btn:hover {
-  color: #000;
-}
-
-.route-summary-item .stop-menu .dropdown-menu {
-  font-family: var(--bs-body-font-family);
-  font-weight: normal;
 }
 
 .digit {
@@ -1324,9 +2079,39 @@
   font-variant-numeric: tabular-nums;
 }
 
-.download-bar .progress {
-  height: 3px;
-  border-radius: 0;
+/* how long it takes is not known, so a short segment of the action colour runs along a
+   quiet rounded track */
+.download-track {
+  position: relative;
+  height: 4px;
+  margin: 0 var(--wl-gutter-lg) var(--wl-gutter-md);
+  overflow: hidden;
+  border-radius: var(--bs-border-radius-pill);
+  background: var(--rl-surface-container);
+}
+
+.download-track-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--rl-primary);
+  animation: wl-indeterminate 1.4s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+
+@keyframes wl-indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-track-bar {
+    width: 100%;
+    opacity: .4;
+    animation: none;
+  }
 }
 
 /* ANIMATION */

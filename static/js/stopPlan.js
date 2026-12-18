@@ -10,9 +10,9 @@
 // served twice is in the plan twice.
 
 export const ROLE_LABELS = {
-    both: "Pick up and set down",
-    entry_only: "Pick up only",
-    exit_only: "Set down only",
+    both: "Board & exit",
+    entry_only: "Board only",
+    exit_only: "Exit only",
 }
 
 let stopPlan = null

@@ -203,6 +203,9 @@ const updateRouteHeader = () => {
 
     const mode = MODE_LABELS[tags.route] ?? MODE_LABELS[newRouteType]
     routeModeLabel.textContent = mode ? `· ${mode}` : ""
+
+    // the line the stops hang from is drawn in the route's own colour
+    routeSummary.style.setProperty("--route-colour", text === null ? "" : colour)
 }
 
 const showRelationIdentity = () => {
@@ -232,16 +235,79 @@ const switchView = (name) => {
     }
 
     activeView = name
-    // stop names beside their P S A N letters need more room than the other views
-    menuElement.classList.toggle("menu-summary", name === "submit")
+}
+
+// Stops, then tags: the two halves of the route that are edited in the panel
+const inspectorTabs = [...document.querySelectorAll("#view-edit .inspector-tab")]
+const stopsCount = document.getElementById("stops-count")
+
+const selectInspectorTab = (tab, focus = false) => {
+    for (const other of inspectorTabs) {
+        const selected = other === tab
+        other.setAttribute("aria-selected", String(selected))
+        other.tabIndex = selected ? 0 : -1
+        document.getElementById(other.getAttribute("aria-controls")).hidden = !selected
+    }
+
+    if (focus) tab.focus()
+}
+
+for (const [index, tab] of inspectorTabs.entries()) {
+    tab.addEventListener("click", () => selectInspectorTab(tab))
+    tab.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+        let next = null
+
+        if (step !== undefined) next = (index + step + inspectorTabs.length) % inspectorTabs.length
+        else if (e.key === "Home") next = 0
+        else if (e.key === "End") next = inspectorTabs.length - 1
+        if (next === null) return
+
+        e.preventDefault()
+        selectInspectorTab(inspectorTabs[next], true)
+    })
 }
 
 relationIdInput.focus()
 
+// Which of the start screen's buttons is working, if any. While one is, the others are off:
+// two downloads at once would fight over the same panel. Load and Duplicate both start from
+// the id in the one field, so neither does anything while it is empty.
+let entryBusy = null
+
+const syncEntryButtons = () => {
+    const empty = relationIdInput.value === ""
+
+    relationIdInput.disabled = entryBusy !== null
+    loadRelationBtn.disabled = entryBusy === null ? empty : entryBusy !== "load"
+    duplicateRelationBtn.disabled = entryBusy === null ? empty : entryBusy !== "duplicate"
+    // the button that is working is shown busy and ignores clicks; the rest are off
+    createRelationBtn.disabled = entryBusy !== null && entryBusy !== "create"
+}
+
+// the label stays in place, hidden under the spinner, so a button never changes size
+const setEntryBusy = (kind, busy) => {
+    entryBusy = busy ? kind : null
+
+    for (const [name, button] of [
+        ["load", loadRelationBtn],
+        ["duplicate", duplicateRelationBtn],
+        ["create", createRelationBtn],
+    ]) {
+        button.classList.toggle("is-loading", busy && kind === name)
+        button.setAttribute("aria-busy", String(busy && kind === name))
+    }
+
+    syncEntryButtons()
+}
+
 relationIdInput.addEventListener("input", (e) => {
     const match = relationIdInput.value.match(/\d+/)
     e.target.value = match !== null ? match[0] : ""
+    syncEntryButtons()
 })
+
+syncEntryButtons()
 
 // Loads a relation by id. A route is opened for editing; a route master is not the thing
 // that gets edited, so its variants are listed for one to be picked instead.
@@ -300,17 +366,12 @@ const loadRelation = (id, setBusy) => {
         })
 }
 
-const setLoadButtonBusy = (busy) => {
-    relationIdInput.disabled = busy
-    // the label stays in place, hidden under the spinner, so the button never changes size
-    loadRelationBtn.classList.toggle("is-loading", busy)
-    loadRelationBtn.setAttribute("aria-busy", String(busy))
-}
+const setLoadButtonBusy = (busy) => setEntryBusy("load", busy)
 
 loadRelationForm.addEventListener("submit", (e) => {
     e.preventDefault()
 
-    if (loadRelationBtn.classList.contains("is-loading")) return
+    if (entryBusy !== null || relationIdInput.value === "") return
 
     loadRelation(Number.parseInt(relationIdInput.value), setLoadButtonBusy)
 })
@@ -404,15 +465,12 @@ const startNewRoute = (body, setBusy, failure, onStarted) => {
 
 // New route opens a menu; choosing a kind of route starts it
 const createNewRoute = (routeType) => {
-    if (createRelationBtn.classList.contains("is-loading")) return
+    if (entryBusy !== null) return
 
     // there is no relation to seed a download area from, so the visible map is it
     const bounds = map.getBounds()
 
-    const setBusy = (busy) => {
-        createRelationBtn.disabled = busy
-        createRelationBtn.classList.toggle("is-loading", busy)
-    }
+    const setBusy = (busy) => setEntryBusy("create", busy)
 
     startNewRoute(
         {
@@ -448,7 +506,7 @@ duplicateIdInput.addEventListener("input", (e) => {
 duplicateRelationForm.addEventListener("submit", (e) => {
     e.preventDefault()
 
-    if (duplicateRelationBtn.classList.contains("is-loading")) return
+    if (entryBusy !== null) return
 
     const sourceId = Number.parseInt(duplicateIdInput.value)
 
@@ -458,10 +516,7 @@ duplicateRelationForm.addEventListener("submit", (e) => {
         return
     }
 
-    const setBusy = (busy) => {
-        duplicateIdInput.disabled = busy
-        duplicateRelationBtn.classList.toggle("is-loading", busy)
-    }
+    const setBusy = (busy) => setEntryBusy("duplicate", busy)
 
     startNewRoute({ duplicateFrom: sourceId }, setBusy, "Could not duplicate the relation", () =>
         showMessage(
@@ -477,6 +532,8 @@ duplicateRelationForm.addEventListener("submit", (e) => {
 
 export const processFetchRelationData = (data) => {
     processRelationTags(data)
+    // a route freshly loaded has not been checked yet
+    summaryCheckedIndex = -1
     switchView("edit")
 
     // order is important here
@@ -491,10 +548,193 @@ export const processFetchRelationData = (data) => {
     processRouteMasters(data, { relationId, isCreating })
 }
 
+// The button is always there at the foot of the panel; something to fix only switches it off
+const setSubmitBlocked = (blocked) => {
+    editSubmitBtn.disabled = blocked
+    editSubmitBtn.title = blocked ? "Fix the issues above before reviewing the upload" : ""
+}
+
+const editErrors = document.getElementById("edit-errors")
+const missingMembers = document.getElementById("route-missing")
+const stopsTab = document.getElementById("tab-stops")
+
+const zoomTo = (latLng) => {
+    if (latLng) map.setView(latLng, 19)
+}
+
+const stopLatLng = (stopId) => {
+    const stop = busStopData?.find(
+        (c) => (c.platform && c.platform.id === stopId) || (c.stop && c.stop.id === stopId),
+    )
+
+    return stop ? (stop.platform?.latLng ?? stop.stop?.latLng ?? null) : null
+}
+
+// What a blocking issue says, and where it leads: every one is shown in the single bar above
+// the tabs, which goes to the first. An issue with more to offer than looking at it has the
+// rest as small buttons beside the bar.
+const serverError = (warning) => {
+    if (warning.message === "Some ways are not used") {
+        return {
+            text: warning.message,
+            go: () => {
+                const way = waysData[warning.extra[0]]
+                if (way) map.setView(way.midpoint, 19)
+            },
+            actions: [{ label: "Deselect all", run: () => removeMembersList(warning.extra) }],
+        }
+    }
+
+    if (warning.message === "Some stops are not reached")
+        return { text: warning.message, go: () => zoomTo(stopLatLng(warning.extra[0])), actions: [] }
+
+    return { text: warning.message, go: null, actions: [] }
+}
+
+const memberProblem = (member) => {
+    const what = `${member.type}/${member.id}`
+
+    return member.reason === "wrong_role"
+        ? `${what} is ${member.description || "a different kind of element"}, not a ${wantedKind(member)}`
+        : `Missing ${what} (${wantedKind(member)})`
+}
+
+// The bar: one clickable line saying how many errors there are and what the first is
+const renderErrorBar = (errors) => {
+    editErrors.replaceChildren()
+    editErrors.classList.toggle("d-none", errors.length === 0)
+    stopsTab.classList.toggle("has-error", errors.some((error) => error.member))
+    if (errors.length === 0) return
+
+    const [first] = errors
+    const bar = document.createElement("div")
+    bar.className = "error-bar"
+    bar.setAttribute("role", "alert")
+
+    const main = document.createElement(first.go ? "button" : "div")
+    main.className = "error-bar-main"
+    if (first.go) {
+        main.type = "button"
+        main.onclick = first.go
+        main.setAttribute("aria-label", `${errors.length === 1 ? "1 error" : `${errors.length} errors`}: ${first.text}`)
+    }
+
+    const text = document.createElement("span")
+    text.className = "error-bar-text"
+    text.append(`${errors.length === 1 ? "1 error" : `${errors.length} errors`} · ${first.text}`)
+    main.appendChild(text)
+
+    if (first.go) {
+        const chevron = document.createElement("span")
+        chevron.className = "material-symbols-outlined"
+        chevron.setAttribute("aria-hidden", "true")
+        chevron.textContent = "chevron_right"
+        main.appendChild(chevron)
+    }
+
+    bar.appendChild(main)
+
+    for (const action of first.actions) {
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "error-bar-action"
+        button.textContent = action.label
+        button.onclick = action.run
+        bar.appendChild(button)
+    }
+
+    editErrors.appendChild(bar)
+}
+
+// A member of the relation that nothing loaded stands for: a row in the stops, in red, with
+// what to do about it
+const renderMissingMember = (member) => {
+    const row = document.createElement("div")
+    row.className = "route-summary-item missing-member"
+    row.dataset.member = `${member.type}/${member.id}`
+
+    const name = member.name || `${member.type}/${member.id}`
+    const kind = wantedKind(member)
+    const detail =
+        member.reason === "wrong_role"
+            ? `${kind} · ${member.type}/${member.id} is ${member.description || "a different kind of element"}`
+            : `${kind} · ${member.type}/${member.id} not in map data`
+
+    const spine = document.createElement("div")
+    spine.className = "stop-spine"
+    const mark = document.createElement("span")
+    mark.className = "stop-number missing-mark"
+    mark.title = "Missing member"
+    mark.textContent = "!"
+    spine.appendChild(mark)
+
+    const content = document.createElement("div")
+    content.className = "stop-content missing-content"
+
+    const text = document.createElement("div")
+    text.className = "missing-text"
+    const title = document.createElement("span")
+    title.className = "missing-name"
+    title.textContent = name
+    const sub = document.createElement("span")
+    sub.className = "missing-detail"
+    sub.textContent = detail
+    text.append(title, sub)
+
+    const head = document.createElement("div")
+    head.className = "missing-head"
+    head.appendChild(text)
+
+    if (member.latLng) {
+        const zoom = document.createElement("button")
+        zoom.type = "button"
+        zoom.className = "stop-info-zoom"
+        zoom.title = "Zoom to last known position"
+        zoom.setAttribute("aria-label", "Zoom to last known position")
+        zoom.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">my_location</span>'
+        zoom.onclick = () => zoomTo(member.latLng)
+        head.appendChild(zoom)
+    }
+
+    const actions = document.createElement("div")
+    actions.className = "missing-actions"
+
+    const replace = document.createElement("button")
+    replace.type = "button"
+    replace.className = "missing-replace"
+    replace.textContent = "Replace"
+    replace.onclick = () => {
+        zoomTo(member.latLng)
+        startReplacingMember(member)
+    }
+
+    const remove = document.createElement("button")
+    remove.type = "button"
+    remove.className = "missing-remove"
+    remove.textContent = "Remove"
+    remove.onclick = () => resolveMember(member, "removed")
+
+    actions.append(replace, remove)
+    content.append(head, actions)
+    row.append(spine, content)
+    return row
+}
+
+// the bar leads here: the Stops tab, at the row, with its first action ready
+const goToMissingMember = (member) => () => {
+    selectInspectorTab(inspectorTabs[0])
+
+    const row = [...missingMembers.children].find((r) => r.dataset.member === `${member.type}/${member.id}`)
+    row?.scrollIntoView({ block: "center", behavior: "smooth" })
+    row?.querySelector(".missing-replace")?.focus({ preventScroll: true })
+}
+
 export const processRouteWarnings = (data) => {
-    editSubmitBtn.classList.add("d-none")
+    // until the route has been checked there is nothing to review
+    setSubmitBlocked(true)
 
     editWarnings.innerHTML = ""
+    const errors = []
     let highestSeverityLevel = 0
 
     for (const warning of data.warnings) {
@@ -515,32 +755,14 @@ export const processRouteWarnings = (data) => {
 
         highestSeverityLevel = Math.max(highestSeverityLevel, severityLevel)
 
-        if (warning.message === "Some ways are not used") {
-            const child = createElementFromHTML(`
-            <div class="warning warning-${severityText}">
-                <div class="warning-message">${warning.message}</div>
-                <div class="btn-group-vertical ms-2">
-                    <button class="btn primary btn-primary">Show me</button>
-                    <button class="btn secondary btn-outline-danger">Deselect all</button>
-                </div>
-            </div>`)
+        // what blocks the upload is one line in the bar, not a banner of its own
+        if (severityLevel === 1) {
+            errors.push(serverError(warning))
+            continue
+        }
 
-            child.querySelector("button.primary").onclick = () => {
-                // show me
-                const wayId = warning.extra[0]
-                const way = waysData[wayId]
-                map.setView(way.midpoint, 19)
-            }
-
-            child.querySelector("button.secondary").onclick = () => {
-                // deselect all
-                removeMembersList(warning.extra)
-            }
-
-            editWarnings.appendChild(child)
-        } else if (
+        if (
             warning.message === "Some stops are far away" ||
-            warning.message === "Some stops are not reached" ||
             warning.message === "Some stops are inactive in NaPTAN" ||
             warning.message === "Some stops serve the other direction"
         ) {
@@ -584,22 +806,14 @@ export const processRouteWarnings = (data) => {
     if (undecided.length) {
         highestSeverityLevel = Math.max(highestSeverityLevel, 1)
 
-        const undecidedMessage =
-            undecided.length === 1
-                ? "A stop disagrees with NaPTAN"
-                : `${undecided.length} stops disagree with NaPTAN`
-
-        const child = createElementFromHTML(`
-        <div class="warning warning-HIGH">
-            <div class="warning-message">${undecidedMessage}</div>
-            <div class="btn-group-vertical ms-2">
-                <button class="btn primary btn-primary">Show me</button>
-            </div>
-        </div>`)
-
-        child.querySelector("button.primary").onclick = () => map.setView(undecided[0].latLng, 19)
-
-        editWarnings.appendChild(child)
+        errors.push({
+            text:
+                undecided.length === 1
+                    ? "A stop disagrees with NaPTAN"
+                    : `${undecided.length} stops disagree with NaPTAN`,
+            go: () => zoomTo(undecided[0].latLng),
+            actions: [],
+        })
     }
 
     // A member of the relation that nothing loaded stands for, or whose role and tags
@@ -608,40 +822,15 @@ export const processRouteWarnings = (data) => {
     const unresolved = unresolvedMembers()
     const dropped = droppedMembers()
 
+    // each is a row among the stops, and a line in the bar
+    missingMembers.replaceChildren(...unresolved.map(renderMissingMember))
+
     for (const member of unresolved) {
         highestSeverityLevel = Math.max(highestSeverityLevel, 1)
-
-        const what = `${member.type}/${member.id}`
-        const link = `<a href="${osmUrl}/${what}" target="_blank">${what}</a>`
-        const label = member.name ? ` “${escapeHtml(member.name)}”` : ""
-        const kind = member.description ? ` (${escapeHtml(member.description)})` : ""
-        const problem =
-            member.reason === "wrong_role"
-                ? `is a ${escapeHtml(member.description || "different kind of element")}${label}, not a ${wantedKind(member)}`
-                : `was not found in the map data${kind}${label}`
-
-        const child = createElementFromHTML(`
-        <div class="warning warning-HIGH">
-            <div class="warning-message">
-                Member ${link} with role <b>${escapeHtml(member.role)}</b> ${problem}.
-                It will be removed from the relation.
-            </div>
-            <div class="btn-group-vertical ms-2">
-                <button class="btn show btn-primary${member.latLng ? "" : " d-none"}">Show me</button>
-                <button class="btn replace btn-outline-primary">Replace</button>
-                <button class="btn remove btn-outline-danger">Remove</button>
-            </div>
-        </div>`)
-
-        child.querySelector("button.show").onclick = () => map.setView(member.latLng, 19)
-        child.querySelector("button.replace").onclick = () => {
-            if (member.latLng) map.setView(member.latLng, 19)
-            startReplacingMember(member)
-        }
-        child.querySelector("button.remove").onclick = () => resolveMember(member, "removed")
-
-        editWarnings.appendChild(child)
+        errors.push({ text: memberProblem(member), go: goToMissingMember(member), actions: [], member })
     }
+
+    renderErrorBar(errors)
 
     if (dropped.length) {
         const list = dropped.map((m) => `${m.type}/${m.id}`).join(", ")
@@ -675,16 +864,7 @@ export const processRouteWarnings = (data) => {
         )
     }
 
-    editSubmitBtn.classList.toggle(
-        "mt-2",
-        data.warnings.length > 0 ||
-            undecided.length > 0 ||
-            unresolved.length > 0 ||
-            dropped.length > 0 ||
-            areasUnknown,
-    )
-
-    if (highestSeverityLevel === 0) editSubmitBtn.classList.remove("d-none")
+    setSubmitBlocked(highestSeverityLevel !== 0)
 
     // A change made from the summary (a stop area added to a stop zoomed to, say) keeps
     // the summary open, unless it left the route with something to fix first.
@@ -706,6 +886,14 @@ const unloadRoute = () => {
     processRouteMasters(null)
     unloadRelationTags()
     submitComment.value = ""
+    summaryCheckedIndex = -1
+    stopsCount.textContent = ""
+    editErrors.replaceChildren()
+    editErrors.classList.add("d-none")
+    missingMembers.replaceChildren()
+    editWarnings.replaceChildren()
+    stopsTab.classList.remove("has-error")
+    selectInspectorTab(inspectorTabs[0])
 
     relationId = null
     isCreating = false
@@ -965,32 +1153,33 @@ const styleStopName = (name) => {
 }
 
 const summaryLink = (className, title, href, letter) =>
-    `<a class="${className} link-underline link-underline-opacity-0 link-underline-opacity-100-hover"
+    `<a class="${className}"
         title="${escapeHtml(title)}" href="${href}" target="_blank">${letter}</a>`
 
 function stopAreaLetter(area) {
-    if (!area) return ""
+    if (!area) return `<span class="stop-info-area stop-badge stop-badge-absent" title="No stop area">A</span>`
 
     const title = area.queued
         ? `Joins the stop area “${area.name}” when you upload`
         : `In the stop area “${area.name}”`
 
-    if (area.id === null) return `<span class="stop-info-area" title="${escapeHtml(title)}">A</span>`
-    return summaryLink("stop-info-area", title, `https://www.openstreetmap.org/relation/${area.id}`, "A")
+    if (area.id === null)
+        return `<span class="stop-info-area stop-badge" title="${escapeHtml(title)}">A</span>`
+
+    return summaryLink(
+        "stop-info-area stop-badge",
+        title,
+        `https://www.openstreetmap.org/relation/${area.id}`,
+        "A",
+    )
 }
 
-const ZOOM_ICON = `
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-         stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="10.5" cy="10.5" r="6.5"/>
-        <line x1="15.5" y1="15.5" x2="21" y2="21"/>
-    </svg>`
-
-// The summary is where a stop on the wrong side of the road is spotted, and the map
-// behind the menu is already showing the route - so the check is one click away.
+// Checking a stop on the wrong side of the road is the point of the list, and the map is
+// already showing the route, so the check is one click away.
 const zoomButton = () =>
-    `<button type="button" class="stop-info-zoom btn btn-link p-0 border-0 align-baseline"
-        title="Zoom the map to this stop">${ZOOM_ICON}</button>`
+    `<button type="button" class="stop-info-zoom" aria-label="Zoom to this stop" title="Zoom to stop">
+        <span class="material-symbols-outlined" aria-hidden="true">my_location</span>
+    </button>`
 
 function naptanLetter(code) {
     if (code === null) return ""
@@ -999,51 +1188,159 @@ function naptanLetter(code) {
     return `<span class="stop-info-naptan" title="${escapeHtml(title)}">N</span>`
 }
 
-// how far down the summary the mapper has ticked, kept while a change made from the
-// summary rebuilds it
+// how far down the stops the mapper has ticked, kept while a change made to them rebuilds
+// the list
 let summaryCheckedIndex = -1
 
+// A tick covers every stop up to the one clicked, so the list reads as how far the check
+// has got; clicking the last ticked stop again takes its tick back.
 const applySummaryChecks = () => {
     const items = routeSummary.querySelectorAll(".route-summary-item")
 
     for (const [index, item] of items.entries()) {
         const checked = index <= summaryCheckedIndex
+        const number = item.querySelector(".stop-number")
+        const name = item.dataset.stopName
+
         item.classList.toggle("route-summary-item-checked", checked)
+        number.setAttribute("aria-pressed", String(checked))
+        number.setAttribute(
+            "aria-label",
+            checked ? `Stop ${index + 1} ${name} checked off` : `Tick off through stop ${index + 1} ${name}`,
+        )
+        number.innerHTML = checked
+            ? '<span class="material-symbols-outlined" aria-hidden="true">check</span>'
+            : String(index + 1)
     }
 }
 
 const ROLE_BADGES = {
-    entry_only: "pick up only",
-    exit_only: "set down only",
+    entry_only: { icon: "login", title: "Board only" },
+    exit_only: { icon: "logout", title: "Exit only" },
 }
 
-const stopMenu = (role, effectiveRole, repeated, first, last) => {
-    const roleItem = (value, label) =>
-        `<li><button type="button" class="dropdown-item${role === value ? " active" : ""}"
-            data-role="${value}">${label}</button></li>`
+const stopMenu = (role, effectiveRole, repeated, first, last, heading) => {
+    // the chosen passenger option is set in the action colour with a check, as in the design
+    const roleItem = (value, label) => {
+        const chosen = role === value
+        return `<li role="none"><button type="button" role="menuitemradio" aria-checked="${chosen}"
+            class="dropdown-item stop-menu-choice${chosen ? " active" : ""}" data-role="${value}">
+            <span>${label}</span>${
+                chosen ? '<span class="material-symbols-outlined" aria-hidden="true">check</span>' : ""
+            }</button></li>`
+    }
 
-    const actionItem = (action, label, shown = true) =>
-        shown ? `<li><button type="button" class="dropdown-item" data-action="${action}">${label}</button></li>` : ""
+    const actionItem = (action, label, shown = true, { danger = false, icon = "" } = {}) =>
+        shown
+            ? `<li role="none"><button type="button" role="menuitem"
+                class="dropdown-item stop-menu-action${danger ? " is-danger" : ""}" data-action="${action}">${
+                    icon ? `<span class="material-symbols-outlined" aria-hidden="true">${icon}</span>` : ""
+                }<span>${label}</span></button></li>`
+            : ""
 
     return `
-    <div class="dropdown d-inline-block stop-menu">
-        <button type="button" class="stop-menu-btn btn btn-link p-0 border-0 align-baseline"
-            data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
-            aria-expanded="false" title="Order and passengers at this stop">⋯</button>
-        <ul class="dropdown-menu dropdown-menu-end">
-            <li><h6 class="dropdown-header">Passengers</h6></li>
-            ${roleItem("auto", role === "auto" ? `Automatic <span class="text-body-secondary">(${ROLE_LABELS[effectiveRole].toLowerCase()})</span>` : "Automatic")}
+            <li role="none" class="stop-menu-heading">${heading}</li>
+            ${roleItem("auto", role === "auto" ? `Automatic <span class="stop-menu-hint">(${ROLE_LABELS[effectiveRole].toLowerCase()})</span>` : "Automatic")}
             ${roleItem("both", ROLE_LABELS.both)}
             ${roleItem("entry_only", ROLE_LABELS.entry_only)}
             ${roleItem("exit_only", ROLE_LABELS.exit_only)}
-            <li><hr class="dropdown-divider"></li>
-            ${actionItem("up", "Move up", !first)}
-            ${actionItem("down", "Move down", !last)}
-            ${actionItem("again", "Serve again")}
-            ${actionItem("remove", "Remove this visit", repeated)}
-        </ul>
-    </div>`
+            <li role="none"><hr class="dropdown-divider"></li>
+            ${actionItem("up", "Move up", !first, { icon: "arrow_upward" })}
+            ${actionItem("down", "Move down", !last, { icon: "arrow_downward" })}
+            ${actionItem("again", "Serve again", true, { icon: "repeat" })}
+            ${actionItem("remove", "Remove this visit", repeated, { danger: true, icon: "delete_outline" })}`
 }
+
+// The row's actions are one menu, opened where the row is right-clicked (or with the menu key
+// on a focused control in it) rather than a button on every row.
+let openStopMenuEl = null
+let openStopMenuRow = null
+let reopenFocus = null
+
+const closeStopMenu = () => {
+    if (!openStopMenuEl) return
+
+    openStopMenuEl.remove()
+    openStopMenuRow?.classList.remove("route-summary-item-menu")
+    reopenFocus?.focus({ preventScroll: true })
+    openStopMenuEl = openStopMenuRow = reopenFocus = null
+}
+
+const openStopMenu = (e, row, html, { onRole, onAction }, anchor = null) => {
+    // a link keeps the browser's own menu, to open it in a new tab
+    if (e.target.closest("a")) return
+
+    e.preventDefault()
+    e.stopPropagation()
+    closeStopMenu()
+
+    const menu = document.createElement("ul")
+    menu.className = "dropdown-menu show stop-menu stop-context-menu"
+    menu.setAttribute("role", "menu")
+    menu.setAttribute("aria-label", "Stop list row actions")
+    menu.innerHTML = html
+
+    for (const button of menu.querySelectorAll("[data-role]"))
+        button.onclick = () => {
+            closeStopMenu()
+            onRole(button.dataset.role)
+        }
+
+    for (const button of menu.querySelectorAll("[data-action]"))
+        button.onclick = () => {
+            closeStopMenu()
+            onAction(button.dataset.action)
+        }
+
+    document.body.appendChild(menu)
+
+    // from the keyboard there is no pointer, so it opens by the row, and closing it hands the
+    // focus back
+    const fromKeyboard = anchor !== null || (e.clientX === 0 && e.clientY === 0)
+    const rect = (anchor ?? row).getBoundingClientRect()
+    const edge = 8
+    // the button that opened it has the menu hang from its right edge; otherwise, by the row
+    const x = anchor ? rect.right - menu.offsetWidth : fromKeyboard ? rect.left + 40 : e.clientX
+    const y = anchor ? rect.bottom + 4 : fromKeyboard ? rect.bottom : e.clientY
+
+    menu.style.left = `${Math.max(edge, Math.min(x, window.innerWidth - menu.offsetWidth - edge))}px`
+    menu.style.top = `${Math.max(edge, Math.min(y, window.innerHeight - menu.offsetHeight - edge))}px`
+
+    row.classList.add("route-summary-item-menu")
+    openStopMenuEl = menu
+    openStopMenuRow = row
+    reopenFocus = fromKeyboard ? document.activeElement : null
+    menu.querySelector("button")?.focus({ preventScroll: true })
+}
+
+document.addEventListener(
+    "pointerdown",
+    (e) => {
+        if (openStopMenuEl && !openStopMenuEl.contains(e.target)) closeStopMenu()
+    },
+    true,
+)
+document.addEventListener("scroll", () => closeStopMenu(), true)
+window.addEventListener("resize", closeStopMenu)
+window.addEventListener("blur", closeStopMenu)
+document.addEventListener("keydown", (e) => {
+    if (!openStopMenuEl) return
+
+    const items = [...openStopMenuEl.querySelectorAll("button")]
+    const at = items.indexOf(document.activeElement)
+
+    if (e.key === "Escape" || e.key === "Tab") {
+        if (e.key === "Escape") e.preventDefault()
+        closeStopMenu()
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault()
+        const step = e.key === "ArrowDown" ? 1 : -1
+        items[(at + step + items.length) % items.length].focus()
+    } else if (e.key === "Home" || e.key === "End") {
+        e.preventDefault()
+        items[e.key === "Home" ? 0 : items.length - 1].focus()
+    }
+})
 
 // A change to the plan only shows once the route has been worked out again, which can
 // take a couple of seconds; the summary is greyed out until then.
@@ -1081,7 +1378,7 @@ let draggedIndex = null
 export const processRouteStops = (data) => {
     routeSummary.innerHTML = ""
     routeSummary.classList.remove("route-summary-pending")
-    if (activeView !== "submit") summaryCheckedIndex = -1
+    stopsCount.textContent = String(data.busStops.length)
 
     const ids = data.busStops.map(visitId)
     const visitCounts = new Map()
@@ -1098,42 +1395,55 @@ export const processRouteStops = (data) => {
         const effectiveRole = data.busStopRoles?.[index] ?? "both"
         const roleBadge = ROLE_BADGES[effectiveRole]
 
-        routeSummary.appendChild(
-            createElementFromHTML(`
-        <div class="route-summary-item">
-            <span class="stop-drag" title="Drag to move this stop">⠿</span>
-            <span class="stop-number" title="Stop ${index + 1} of ${data.busStops.length}">${index + 1}</span>            <div class="stop-name">${styleStopName(getBusCollectionName(collection))}${
-                isNew ? ' <span class="badge text-bg-warning stop-new-badge">new</span>' : ""
-            }${roleBadge ? ` <span class="stop-role-badge">${roleBadge}</span>` : ""}</div>
-            <div class="stop-info">
-                ${
-                    isNew
-                        ? `<span class="stop-info-platform" title="This stop is created when you upload">P</span>`
-                        : isPlatform
-                        ? `<a class="stop-info-platform link-underline link-underline-opacity-0 link-underline-opacity-100-hover"
-                    title="This stop has a platform"
-                    href="https://www.openstreetmap.org/${collection.platform.type}/${collection.platform.id}"
-                    target="_blank">P</a>`
-                        : ""
-                }<!--
-                -->${
-                    isStop
-                        ? `<a class="stop-info-stop link-underline link-underline-opacity-0 link-underline-opacity-100-hover"
-                    title="This stop has a stopping position"
+        // an unnamed stop comes back as markup, which is no use as a label
+        const stopName = getBusCollectionName(collection)
+        const plainName = stopName.replace(/<[^>]*>/g, "")
+
+        // S, P and A are always there, in the order the bus meets them; one the stop lacks is
+        // muted, which is not a fault
+        const stopLetter = isStop
+            ? `<a class="stop-info-stop stop-badge"
+                    title="Stop position present"
                     href="https://www.openstreetmap.org/${collection.stop.type}/${collection.stop.id}"
                     target="_blank">S</a>`
+            : `<span class="stop-info-stop stop-badge stop-badge-absent" title="No stop position">S</span>`
+        const platformLetter = isNew
+            ? `<span class="stop-info-platform stop-badge" title="This stop is created when you upload">P</span>`
+            : isPlatform
+              ? `<a class="stop-info-platform stop-badge"
+                    title="Platform present"
+                    href="https://www.openstreetmap.org/${collection.platform.type}/${collection.platform.id}"
+                    target="_blank">P</a>`
+              : `<span class="stop-info-platform stop-badge stop-badge-absent" title="No platform">P</span>`
+
+        routeSummary.appendChild(
+            createElementFromHTML(`
+        <div class="route-summary-item" data-stop-name="${escapeHtml(plainName)}"
+            title="Click to tick off through this stop · Right-click for actions">
+            <button type="button" class="stop-drag" aria-label="Drag to move stop ${index + 1} ${escapeHtml(plainName)}"
+                title="Drag to move this stop">
+                <span class="material-symbols-outlined" aria-hidden="true">drag_indicator</span>
+            </button>
+            <div class="stop-spine">
+                <button type="button" class="stop-number" aria-pressed="false"
+                    title="Stop ${index + 1} of ${data.busStops.length}">${index + 1}</button>
+            </div>
+            <div class="stop-content">
+                <div class="stop-name">${styleStopName(stopName)}${
+                    isNew ? ' <span class="badge text-bg-warning stop-new-badge">new</span>' : ""
+                }${
+                    roleBadge
+                        ? ` <span class="stop-role-badge" title="${roleBadge.title}">
+                            <span class="material-symbols-outlined" aria-hidden="true">${roleBadge.icon}</span>
+                        </span>`
                         : ""
-                }<!--
-                -->${stopAreaLetter(area)}<!--
-                -->${naptanLetter(naptan)}<!--
-                -->${zoomButton()}<!--
-                -->${stopMenu(
-                    plan[index].role,
-                    effectiveRole,
-                    visitCounts.get(ids[index]) > 1,
-                    index === 0,
-                    index === data.busStops.length - 1,
-                )}
+                }</div>
+                <div class="stop-info">${stopLetter}${platformLetter}${stopAreaLetter(area)}${naptanLetter(naptan)}</div>
+                ${zoomButton()}
+                <button type="button" class="stop-menu-btn" aria-haspopup="menu"
+                    aria-label="Actions for stop ${index + 1} ${escapeHtml(plainName)}" title="Stop actions">
+                    <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
+                </button>
             </div>
         </div>`),
         )
@@ -1145,18 +1455,35 @@ export const processRouteStops = (data) => {
         if (latLng) zoomBtn.onclick = () => map.setView(latLng, 19)
         else zoomBtn.remove()
 
-        for (const button of item.querySelectorAll(".stop-menu [data-role]"))
-            button.onclick = () => applyStopPlan(setRole(plan, index, button.dataset.role))
+        const openMenu = (e, anchor = null) =>
+            openStopMenu(
+                e,
+                item,
+                stopMenu(
+                    plan[index].role,
+                    effectiveRole,
+                    visitCounts.get(ids[index]) > 1,
+                    index === 0,
+                    index === data.busStops.length - 1,
+                    `${String(index + 1).padStart(2, "0")} · ${escapeHtml(plainName)}`,
+                ),
+                {
+                    onRole: (role) => applyStopPlan(setRole(plan, index, role)),
+                    onAction: (action) => {
+                        if (action === "up") applyStopPlan(moveVisit(plan, index, index - 1))
+                        else if (action === "down") applyStopPlan(moveVisit(plan, index, index + 1))
+                        else if (action === "again") applyStopPlan(serveAgain(plan, index))
+                        else if (action === "remove") applyStopPlan(removeVisit(plan, index))
+                    },
+                },
+                anchor,
+            )
 
-        for (const button of item.querySelectorAll(".stop-menu [data-action]")) {
-            button.onclick = () => {
-                const action = button.dataset.action
-                if (action === "up") applyStopPlan(moveVisit(plan, index, index - 1))
-                else if (action === "down") applyStopPlan(moveVisit(plan, index, index + 1))
-                else if (action === "again") applyStopPlan(serveAgain(plan, index))
-                else if (action === "remove") applyStopPlan(removeVisit(plan, index))
-            }
-        }
+        item.oncontextmenu = (e) => openMenu(e)
+
+        // the same menu for a keyboard: a button that is only drawn while it has focus
+        const menuBtn = item.querySelector(".stop-menu-btn")
+        menuBtn.onclick = (e) => openMenu(e, menuBtn)
 
         // only the handle starts a drag, so the names can still be selected and clicked
         const handle = item.querySelector(".stop-drag")
@@ -1181,9 +1508,9 @@ export const processRouteStops = (data) => {
         item.onclick = (e) => {
             e.stopPropagation()
 
-            if (e.target.closest("a, .stop-info-zoom, .stop-menu, .stop-drag")) return
+            if (e.target.closest("a, .stop-info-zoom, .stop-drag, .stop-menu-btn")) return
 
-            summaryCheckedIndex = index
+            summaryCheckedIndex = summaryCheckedIndex === index ? index - 1 : index
             applySummaryChecks()
         }
     }

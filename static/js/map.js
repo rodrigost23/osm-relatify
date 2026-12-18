@@ -267,8 +267,8 @@ class DownloadBar extends L.Control {
         const div = createElementFromHTML(`
             <div id="download-bar" class="leaflet-control download-bar d-none" role="status">
                 <p>Downloading map data...</p>
-                <div class="progress">
-                    <div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%"></div>
+                <div class="download-track" aria-hidden="true">
+                    <div class="download-track-bar"></div>
                 </div>
             </div>`)
 
